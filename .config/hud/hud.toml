@@ -6,6 +6,7 @@ keys.enter = { run = ["sesh", "connect", "{{.Name}}"], quit = true }
 keys."ctrl+d" = ["tmux", "kill-session", "-t", "{{.Name}}"]
 
 [recipe.nutiliti-worktrees]
+cache = "5m"
 command = "sesh worktree list -r Nutiliti/nutiliti --json"
 columns = ["Title", "Number", "State"]
 labels = { Number = "#" }
@@ -14,6 +15,7 @@ keys."o" = ["gh", "browse", "{{.Number}}", "-R", "Nutiliti/nutiliti"]
 colors = { State = { OPEN = "green", CLOSED = "red", MERGED = "magenta" } }
 
 [recipe.sesh-worktrees]
+cache = "5m"
 command = "sesh worktree list -r joshmedeski/sesh --json"
 columns = ["Title", "State"]
 keys.enter = { run = ["sesh", "worktree", "connect", "{{.Number}}", "-r", "joshmedeski/sesh"], quit = true }
@@ -158,6 +160,7 @@ command = "curl -s 'wttr.in?0' | sed '/^Location:/d'"
 refresh = 900
 
 [recipe.sesh-prs]
+cache = "5m"
 command = '''
 gh pr list -R joshmedeski/sesh --state open --json number,title,author,createdAt,isDraft |
   jq 'sort_by(.createdAt) | reverse | map(.author = .author.login | .opened = (.createdAt | fromdateiso8601 | strflocaltime("%b %e")))'
@@ -171,6 +174,7 @@ refresh = 300
 fit = true
 
 [recipe.sesh-issues]
+cache = "5m"
 command = '''
 gh issue list -R joshmedeski/sesh --state open --limit 100 --json number,title,author,updatedAt |
   jq 'sort_by(.updatedAt) | reverse | map(.author = .author.login | .updated = (.updatedAt | fromdateiso8601 | strflocaltime("%b %e")))'
@@ -183,6 +187,7 @@ keys."o" = ["gh", "browse", "{{.number}}", "-R", "joshmedeski/sesh"]
 refresh = 300
 
 [recipe.sesh-work]
+cache = "5m"
 command = '''
 repo=joshmedeski/sesh
 wts=$(sesh worktree list -r $repo --json)
@@ -195,7 +200,7 @@ jq -n --argjson wts "$wts" --argjson branches "$branches" --argjson prs "$prs" -
   | ($wts | sort_by(-($branches[.Path].updated // 0)) | map($pr[$branches[.Path].branch // ""] as $p | {number: .Number, title: .Title, path: .Path} + if $p then {icon: "",
       color: (if $p.mergeStateStatus == "DIRTY" or $p.reviewDecision == "CHANGES_REQUESTED"
         or any($p.statusCheckRollup[]; [.conclusion, .state] | any(IN("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED")))
-      then "red" elif $p.mergeStateStatus == "CLEAN" then "green" else "yellow" end)} else {icon: "", color: "blue"} end))
+      then "red" elif $p.mergeStateStatus == "CLEAN" then "green" else "yellow" end)} else {icon: "", color: "magenta"} end))
   + ($issues | sort_by(.updatedAt) | reverse | map(select(.number | IN($wts[].Number) | not) | {number, title, icon: "", color: "gray"}))'
 '''
 columns = ["icon", "title", "number"]
@@ -207,6 +212,7 @@ keys."x" = { run = ["sh", "-c", '''g=$(git -C "$1" rev-parse --path-format=absol
 refresh = 300
 
 [recipe.orbit-prs]
+cache = "5m"
 command = '''
 gh pr list -R medeskisolutions/orbit --state open --json number,title,author,createdAt |
   jq 'sort_by(.createdAt) | reverse | map(.author = .author.login | .opened = (.createdAt | fromdateiso8601 | strflocaltime("%b %e")))'
@@ -219,6 +225,7 @@ refresh = 300
 fit = true
 
 [recipe.orbit-issues]
+cache = "5m"
 command = '''
 gh issue list -R medeskisolutions/orbit --state open --limit 100 --json number,title,author,updatedAt |
   jq 'sort_by(.updatedAt) | reverse | map(.author = .author.login | .updated = (.updatedAt | fromdateiso8601 | strflocaltime("%b %e")))'
@@ -230,6 +237,7 @@ keys.enter = { run = ["gh", "browse", "{{.number}}", "-R", "medeskisolutions/orb
 refresh = 300
 
 [recipe.nutiliti-prs]
+cache = "5m"
 command = """
 gh pr list -R Nutiliti/nutiliti --author @me --state open --search '-label:"Do Not Merge"' --json number,title,createdAt,updatedAt,mergeStateStatus,reviewDecision,statusCheckRollup |
   jq 'sort_by(.updatedAt) | reverse | map(
@@ -247,16 +255,44 @@ keys."o" = ["gh", "browse", "{{.number}}", "-R", "Nutiliti/nutiliti"]
 refresh = 300
 
 [recipe.nutiliti-work]
-command = """
-cd ~/c/nu && pnpm -s work --json | jq '.items | sort_by(.priority as $p | ["Urgent", "High", "Medium", "Low"] | index($p) // 4) | map(.priority |= if . then "\uf024 " + . else . end)'
-"""
-columns = ["title", "number", "priority"]
-labels = { number = "#" }
-colors = { number = "gray", priority = { "\uf024 Urgent" = "magenta", "\uf024 High" = "red", "\uf024 Medium" = "yellow", "\uf024 Low" = "green" } }
-keys.enter = { run = ["open", "{{.url}}"], quit = true }
-refresh = 300
+cache = "24h"
+command = '''
+cd ~/c/nu
+repo=Nutiliti/nutiliti
+retry() { for i in 1 2 3; do "$@" && return; sleep 2; done; return 1; }
+work=$(retry pnpm -s work --json) || exit 1
+wts=$(retry sesh worktree list -r $repo --json) || exit 1
+branches=$(echo "$wts" | jq -r '.[].Path' | while read -r p; do printf '%s\t%s\n' "$p" "$(git -C "$p" branch --show-current 2>/dev/null)"; done |
+  jq -Rn '[inputs | split("\t") | {key: .[0], value: .[1]}] | from_entries')
+q=$(jq -rn --argjson work "$work" --argjson wts "$wts" '
+  "number title url state updatedAt projectItems(first: 5) { nodes { project { number } fieldValueByName(name: \"Status\") { ... on ProjectV2ItemFieldSingleSelectValue { name } } } }" as $f
+  | [$work.items[].number, $wts[].Number] | unique
+  | map("n\(.): issueOrPullRequest(number: \(.)) { ... on Issue { \($f) issueFieldValues(first: 10) { nodes { ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } } } } } ... on PullRequest { \($f) headRefName } }")
+  | "{ repository(owner: \"Nutiliti\", name: \"nutiliti\") { \(join(" ")) } }"')
+data=$(retry gh api graphql -f query="$q") || exit 1
+echo "$data" | jq --argjson wts "$wts" --argjson branches "$branches" '
+  ($wts | map({path: .Path, number: .Number, branch: $branches[.Path]})) as $trees
+  | [.data.repository[] | select(.) | . as $i | (.issueFieldValues.nodes // []) as $f
+    | [$trees[] | select(.number == $i.number or ($i.headRefName and .branch == $i.headRefName))][0] as $wt
+    | {number, title, url, state, updatedAt,
+       type: (if .headRefName then "pr" else "issue" end),
+       status: ([.projectItems.nodes[] | select(.project.number == 4) | .fieldValueByName.name // empty][0] // "No Status"),
+       priority: [$f[] | select(.field.name == "Priority") | .name][0],
+       effort: [$f[] | select(.field.name == "Effort") | .name][0],
+       path: ($wt.path // ""),
+       worktree: (if $wt then "" else "" end)}]
+  | sort_by(.updatedAt) | reverse
+  | sort_by(.priority as $p | ["Urgent", "High", "Medium", "Low"] | index($p) // 4)
+  | map(.priority |= if . then " " + . else . end)'
+'''
+columns = ["worktree", "title", "number", "status", "priority", "effort"]
+labels = { worktree = "", number = "#" }
+colors = { worktree = "green", number = "gray", status = "gray", priority = { "\uf024 Urgent" = "magenta", "\uf024 High" = "red", "\uf024 Medium" = "yellow", "\uf024 Low" = "green" }, effort = { High = "red", Medium = "yellow", Low = "green" } }
+keys.enter = { run = ["sh", "-c", '''if [ -n "$1" ]; then sesh connect "$1"; elif [ "$3" = pr ]; then sesh worktree connect "$2" --pr -r Nutiliti/nutiliti; else sesh worktree connect "$2" -r Nutiliti/nutiliti; fi''', "sh", "{{.path}}", "{{.number}}", "{{.type}}"], quit = true }
+keys."o" = ["open", "{{.url}}"]
 
 [recipe.github-notifications]
+cache = "5m"
 command = '''
 gh api notifications --paginate | jq -s 'add | map({
   id,
@@ -353,7 +389,12 @@ sections = [
     { title = "Config + Zoxide", recipe = "sesh", command = "sesh list -c -z -d --json", columns = [
       "Icon",
       "Name",
-    ], headers = false },
+    ], headers = false, cache = { name = "sesh-config-zoxide", watch = [
+      "~/.config/sesh/sesh.toml",
+      "~/.config/sesh/configs/windows.toml",
+      "~/.config/sesh/configs/configs.toml",
+      "~/Library/Application Support/zoxide/db.zo",
+    ] } },
     { title = "Nutiliti/nutiliti", recipe = "nutiliti-worktrees" },
     { title = "joshmedeski/sesh", recipe = "sesh-worktrees" },
   ],
@@ -389,8 +430,8 @@ sections = [
   [
     { stack = [
       { title = "My Pull Requests", recipe = "nutiliti-prs", fit = true },
-      { title = "Worktrees", recipe = "nutiliti-worktrees" },
       { tabs = [
+        { title = "All", recipe = "nutiliti-work" },
         { title = "In Progress", recipe = "nutiliti-work", where = { status = "In Progress" } },
         { title = "Merged", recipe = "nutiliti-work", where = { status = "Merged" } },
         { title = "Up Next", recipe = "nutiliti-work", where = { status = "Up Next" } },
