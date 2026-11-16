@@ -14,35 +14,43 @@ strict_mode = false
 cache = true
 separator_aware = true
 dir_length = 2
+
 # macOS: bring this app to the front after a connect made from outside tmux
 # (leaderkey, osascript), so the session you asked for is the one in front of you.
 terminal = "wezterm"
+
 # git_namer_use_worktree_root = true
 # git_dir_length = 2
+# blacklist_sources = ["tmuxinator"]
+
+sort_order = ["tmux", ["config", "zoxide"]]
+# sort_order = ["tmux", "config", "tmuxinator", "zoxide"]
+# sort_order = [["tmux", "config", "zoxide"]]
 
 import = [
   # "~/.config/sesh/configs/nu-sesh.toml",
   # "~/.config/sesh/configs/raycast-extensions.toml",
   "~/.config/sesh/configs/windows.toml",
   "~/.config/sesh/configs/configs.toml",
+  "~/.config/sesh/configs/obsidian-terminal-dispatch.toml",
+  "~/.config/sesh/configs/sesh.toml",
+  "~/.config/sesh/configs/nutiliti.toml",
+  "~/.config/sesh/configs/orbit.toml",
+  "~/.config/sesh/configs/thepersonallibrary.toml",
+  "~/.config/sesh/configs/joshmedeski-com.toml",
+  "~/.config/sesh/configs/hud.toml",
 ]
 
 [[name_substitution]]
 find = "~/c/dotfiles/.config/"
 replace = ""
 
-# TODO: test dashboard
-[dashboard]
-title = "My Dashboard"
-
-[[dashboard.sections]]
-type = "sessions"
-title = "Sessions"
-width = 0.4
-row = 0
-groups = [{ name = "Nutiliti", patterns = ["~/c/nu/w*"] }]
-
-# TODO: test dashboard
+# Obsidian plugin repos live in ~/c/ob/ with the obsidian- prefix stripped from the
+# directory name (the GitHub repos keep it). This keeps the group visible in the
+# session name: ~/c/ob/granola -> ob/granola, rather than the git namer's "granola".
+[[name_substitution]]
+find = "~/c/ob/"
+replace = "ob/"
 
 # Use memy as the frecency backend instead of zoxide (tracks files + dirs).
 # {} is replaced with the query/path. Omit a field to fall back to zoxide.
@@ -59,11 +67,18 @@ show_icons = true
 show_windows = true
 prompt = "⚡"
 placeholder = "Choose a session"
+pointer = "👉"
+group_separator = true
 preview = true
-preview_border = 'none'
+# preview_border = 'none'
 # Any tmux format. This one shows the pane title when the pane sets one,
 # falling back to the window name otherwise.
 # window_name_format = "#{?#{pane_title},#{pane_title},#{window_name}}"
+
+[icons]
+tmux = { icon = "🟢" }
+config = { icon = "🔧" }
+zoxide = { icon = "📁" }
 
 # Read the active browser tab URL (macOS) for `sesh worktree connect --browser`.
 [browser]
@@ -76,33 +91,6 @@ application = "Helium"
 # create_command  runs once, on the connect that creates the worktree (setup)
 # startup_command runs when connecting to a worktree that already existed
 # The two are exclusive -- chain with && if you want both on creation.
-[[worktree]]
-repo = "joshmedeski/sesh"
-path = "~/c/sesh"
-worktree_dir = "w"
-branch_template = "{number}"
-base_branch = "origin/main"
-
-[[worktree]]
-repo = "Nutiliti/nutiliti"
-path = "~/c/nu"
-worktree_dir = "w"
-branch_template = "jam/{number}-1"
-base_branch = "origin/main"
-create_command = "nu_setup"
-
-[[worktree]]
-repo = "joshmedeski/joshmedeski.com"
-path = "~/c/joshmedeski_com"
-worktree_dir = "w"
-branch_template = "{number}"
-base_branch = "origin/main"
-create_command = "pnpm i"
-
-# sort_order = ["tmux", "config", "tmuxinator", "zoxide"]
-# sort_order = ["tmux", "config", "tmuxinator", "zoxide"]
-# blacklist_sources = ["tmuxinator"]
-
 
 # projects
 # project_roots = ["~/c"]
@@ -117,16 +105,30 @@ create_command = "pnpm i"
 
 blacklist = ["^scratch$", "^_", '^~/\.config(?:/.*)?$']
 
-
 # wezterm_wallpapers_dir = "/Users/joshmedeski/.config/wezterm/wallpapers"
 
-# nutilti
+[[session]]
+name = "github"
+alias = "ghh"
+alias_auto_connect = true
+icon = "🐙"
+path = "~/"
+startup_command = "hud --no-pages --page GitHub && exit"
 
 [[session]]
-name = "nutiliti"
-icon = "🏠"
-path = "~/c/nu"
-alias = "nu"
+name = "medeskisolutions_com"
+icon = "✅"
+path = "~/c/medeskisolutions_com"
+alias = "ms"
+alias_auto_connect = true
+
+[[session]]
+name = "home assistant"
+icon = "🏡"
+path = "~/c/home-assistant"
+alias = "ha"
+startup_command = "hud --no-pages --page \"Home Assistant\" && exit"
+alias_auto_connect = true
 
 # default
 
@@ -136,25 +138,11 @@ startup_command = "nvim && exit"
 preview_command = "eza --all --icons --color=always {} && echo '---' && git -C {} status --short"
 # startup_command_ignore_dirs = ["~/repos", "~/.config"]
 
-
 [[session]]
 name = "second brain"
 icon = "🧠"
 path = "/Users/joshmedeski/c/second-brain"
 alias = "sb"
-alias_auto_connect = true
-
-[[session]]
-name = "sesh"
-icon = "⚡"
-path = "~/c/sesh"
-alias = "sesh"
-
-[[session]]
-name = "joshmedeski_com"
-icon = "🌐"
-path = "~/c/joshmedeski_com"
-alias = "jm"
 alias_auto_connect = true
 
 [[session]]
@@ -169,6 +157,13 @@ name = "record wall"
 icon = "🧱"
 path = "~/c/xcode/record-wall"
 alias = "rw"
+alias_auto_connect = true
+
+[[session]]
+name = "Whereabouts"
+icon = "🔍"
+path = "~/c/xcode/Whereabouts"
+alias = "wa"
 alias_auto_connect = true
 
 # common
@@ -209,7 +204,7 @@ alias_auto_connect = true
 name = "update"
 icon = "🆕"
 path = "/tmp"
-startup_command = "update"
+startup_command = "update && exit"
 preview_command = "bat --language=fish --style=snip --color=always ~/c/dotfiles/.config/bin/update"
 alias = "up"
 alias_auto_connect = true
@@ -233,7 +228,7 @@ name = "plugins"
 icon = "🔌"
 path = "~"
 startup_command = "~/.config/bin/plugin_picker.sh && exit"
-alias = "pl"
+alias = "plugins"
 alias_auto_connect = true
 
 [[session]]
@@ -273,18 +268,16 @@ alias_auto_connect = true
 # startup_command = "cargo run --bin rift --release"
 # preview_command = "bat --language=toml --style=snip --color=always ~/.rift.toml"
 
-
 # [[session]]
 # name = "color scheme"
 # path = "~/c/iTerm2-Color-Schemes/wezterm"
 # startup_command = "wezterm_color_scheme_picker.sh && exit"
 
-
 [[session]]
 name = "Downloads"
 icon = "📥"
 path = "~/Downloads"
-startup_command = "yazi"
+startup_command = "yazi && exit"
 alias = "dl"
 alias_auto_connect = true
 
@@ -301,12 +294,8 @@ icon = "🚀"
 startup_command = "echo 'Raycast is cool'"
 
 [[wildcard]]
-pattern = "~/c/nu/w/*"
-icon = "🏠"
-
-[[wildcard]]
-pattern = "~/c/sesh/w/*"
-icon = "⚡"
+pattern = "~/c/ob/*"
+icon = "💎"
 
 [[wildcard]]
 pattern = "~/c/dotfiles/.config/tmux/plugins/*"
@@ -323,7 +312,7 @@ name = "dotfiles"
 icon = "🏠"
 path = "~/c/dotfiles"
 alias = "df"
-alias_auto_connect = true
+alias_auto_connect = false
 
 [[session]]
 name = "my custom binaries"
@@ -411,3 +400,10 @@ alias_auto_connect = true
 
 # NOTE: bat styles (--style)
 # full, auto, plain, changes, header, header-filename,
+
+[[session]]
+name = "pst"
+icon = "🎙️"
+path = "~/c/pst"
+alias = "ps"
+alias_auto_connect = true

@@ -1,0 +1,23 @@
+#:schema file:///Users/joshmedeski/c/sesh/main/sesh.schema.json
+
+[[session]]
+name = "sesh"
+icon = "⚡"
+path = "~/c/sesh"
+startup_command = "hud --no-pages --page sesh && exit"
+alias = "ss"
+alias_auto_connect = true
+
+[[worktree]]
+repo = "joshmedeski/sesh"
+path = "~/c/sesh"
+worktree_dir = "w"
+icon = "⚡"
+branch_template = "{number}"
+base_branch = "origin/main"
+
+[[worktree]]
+repo = "joshmedeski/sesh"
+path = "/tmp/sesh"
+icon = "🥋"
+worktree_dir = "w"

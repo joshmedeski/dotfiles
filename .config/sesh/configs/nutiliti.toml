@@ -1,0 +1,20 @@
+#:schema file:///Users/joshmedeski/c/sesh/main/sesh.schema.json
+
+[[session]]
+name = "nutiliti"
+icon = "🏠"
+path = "~/c/nu"
+startup_command = "hud --no-pages --page Nutiliti && exit"
+alias = "nn"
+alias_auto_connect = true
+
+[[worktree]]
+# TODO: add alias suport
+# alias = "nu"
+repo = "Nutiliti/nutiliti"
+path = "~/c/nu"
+icon = "🏠"
+worktree_dir = "w"
+branch_template = "jam/{number}-1"
+base_branch = "origin/main"
+create_command = "nu_setup && nvim && exit"

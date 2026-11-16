@@ -1,0 +1,16 @@
+#:schema file:///Users/joshmedeski/c/sesh/main/sesh.schema.json
+
+[[session]]
+name = "joshmedeski_com"
+icon = "🌐"
+path = "~/c/joshmedeski_com"
+alias = "jm"
+alias_auto_connect = true
+
+[[worktree]]
+repo = "joshmedeski/joshmedeski.com"
+path = "~/c/joshmedeski_com"
+worktree_dir = "w"
+branch_template = "{number}"
+base_branch = "origin/main"
+create_command = "pnpm i"

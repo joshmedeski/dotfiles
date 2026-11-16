@@ -1,0 +1,17 @@
+#:schema file:///Users/joshmedeski/c/sesh/main/sesh.schema.json
+
+[[session]]
+name = "ob/terminal-dispatch"
+icon = "💎"
+path = "~/c/ob/terminal-dispatch"
+alias = "td"
+alias_auto_connect = true
+
+[[worktree]]
+repo = "joshmedeski/obsidian-terminal-dispatch"
+path = "~/c/ob/terminal-dispatch"
+icon = "💎"
+worktree_dir = "w"
+branch_template = "{number}"
+base_branch = "origin/main"
+create_command = "npm i"

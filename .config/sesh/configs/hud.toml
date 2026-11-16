@@ -1,0 +1,16 @@
+#:schema file:///Users/joshmedeski/c/sesh/main/sesh.schema.json
+
+[[session]]
+name = "hud"
+icon = "🛸"
+path = "~/c/hud"
+alias = "hh"
+alias_auto_connect = true
+
+[[session]]
+name = "hud config"
+icon = "🛸"
+path = "~/c/dotfiles/.config/hud"
+startup_command = "nvim hud.toml && exit"
+alias = "hc"
+alias_auto_connect = true

@@ -1,0 +1,19 @@
+#:schema file:///Users/joshmedeski/c/sesh/main/sesh.schema.json
+
+[[session]]
+name = "orbit"
+path = "~/c/orbit"
+startup_command = "hud --no-pages --page Orbit && exit"
+# NOTE: new props
+icon = "🛰️"
+alias = "oo"
+alias_auto_connect = true
+
+[[worktree]]
+repo = "medeskisolutions/orbit"
+path = "~/c/orbit"
+icon = "🛰️"
+worktree_dir = "w"
+branch_template = "{number}"
+base_branch = "origin/main"
+create_command = "bun i && bun run setup:worktree && nvim && exit"

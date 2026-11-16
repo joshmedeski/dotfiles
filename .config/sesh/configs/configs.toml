@@ -22,21 +22,30 @@ name = "aerospace config"
 icon = "🪐"
 path = "~/c/dotfiles/.config/aerospace"
 startup_command = "nvim aerospace.toml && exit"
-preview_command = "bat --language=bash --style=snip --color=always ~/c/dotfiles/.config/aerospace/aerospace.toml"
+preview_command = "bat --language=bash --style=snip --color=always {}/aerospace.toml"
 alias = "ac"
+alias_auto_connect = true
+
+[[session]]
+name = "rift config"
+icon = "🌀"
+path = "~/c/dotfiles/.config/rift"
+startup_command = "nvim config.toml && exit"
+preview_command = "bat --language=toml --style=snip --color=always {}/config.toml"
+alias = "rc"
 alias_auto_connect = true
 
 # [[session]]
 # name = "opencode config"
 # path = "~/c/dotfiles/.config/opencode"
 # startup_command = "nvim config.json && exit"
-# preview_command = "bat --language=json --style=snip --color=always ~/c/dotfiles/.config/opencode/config.json"
+# preview_command = "bat --language=json --style=snip --color=always {}/config.json"
 
 [[session]]
 name = "fish config"
 icon = "🐟"
 path = "/Users/joshmedeski/c/dotfiles/.config/fish"
-preview_command = "bat --language=fish --style=snip --color=always ~/c/dotfiles/.config/fish/config.fish"
+preview_command = "bat --language=fish --style=snip --color=always {}/config.fish"
 alias = "fc"
 alias_auto_connect = true
 
@@ -45,7 +54,7 @@ name = "sesh config"
 icon = "⚡"
 path = "$HOME/c/dotfiles/.config/sesh"
 startup_command = "nvim sesh.toml && exit"
-preview_command = "bat --language=toml --style=snip --color=always $HOME/c/dotfiles/.config/sesh/sesh.toml"
+preview_command = "bat --language=toml --style=snip --color=always {}/sesh.toml"
 alias = "sc"
 alias_auto_connect = true
 
@@ -54,7 +63,7 @@ name = "tmux config"
 icon = "🪟"
 path = "~/c/dotfiles/.config/tmux"
 startup_command = "nvim tmux.conf tmux-nerd-font-window-name.yml gitmux.yml && exit"
-preview_command = "bat --language=bash --style=snip --color=always ~/c/dotfiles/.config/tmux/tmux.conf"
+preview_command = "bat --language=bash --style=snip --color=always {}/tmux.conf"
 alias = "tc"
 alias_auto_connect = true
 
@@ -62,8 +71,8 @@ alias_auto_connect = true
 name = "leaderkey config"
 icon = "🔑"
 path = "~/c/dotfiles/.config/leaderkey"
-preview_command = "bat --language=bash --style=snip --color=always ~/c/dotfiles/.config/leaderkey/config.json"
-startup_command = "nvim ~/c/dotfiles/.config/leaderkey/config.json && exit"
+preview_command = "bat --language=bash --style=snip --color=always {}/config.json"
+startup_command = "nvim config.json && exit"
 alias = "lk"
 alias_auto_connect = true
 
@@ -109,7 +118,7 @@ alias_auto_connect = true
 name = "wezterm config"
 icon = "💻"
 path = "~/.config/wezterm"
-preview_command = "bat --language=lua --style=snip --color=always ~/.config/wezterm/wezterm.lua"
+preview_command = "bat --language=lua --style=snip --color=always {}/wezterm.lua"
 alias = "wc"
 alias_auto_connect = true
 
