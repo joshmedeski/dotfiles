@@ -1,0 +1,35 @@
+[recipe.orbit-prs]
+cache = "5m"
+command = '''
+gh pr list -R medeskisolutions/orbit --state open --json number,title,author,createdAt |
+  jq 'sort_by(.createdAt) | reverse | map(.author = .author.login | .opened = (.createdAt | fromdateiso8601 | strflocaltime("%b %e")))'
+'''
+columns = ["number", "title", "author", "opened"]
+labels = { number = "#" }
+colors = { number = "gray", author = "gray", opened = "gray italic" }
+keys.enter = { run = ["gh", "browse", "{{.number}}", "-R", "medeskisolutions/orbit"], quit = true }
+refresh = 300
+fit = true
+
+[recipe.orbit-issues]
+cache = "5m"
+command = '''
+gh issue list -R medeskisolutions/orbit --state open --limit 100 --json number,title,author,updatedAt |
+  jq 'sort_by(.updatedAt) | reverse | map(.author = .author.login | .updated = (.updatedAt | fromdateiso8601 | strflocaltime("%b %e")))'
+'''
+columns = ["number", "title", "author", "updated"]
+labels = { number = "#" }
+colors = { number = "gray", author = "gray", updated = "gray italic" }
+keys.enter = { run = ["gh", "browse", "{{.number}}", "-R", "medeskisolutions/orbit"], quit = true }
+refresh = 300
+
+[[page]]
+title = "Orbit"
+sections = [
+  [
+    { stack = [
+      { title = "Pull Requests", recipe = "orbit-prs" },
+      { title = "Issues", recipe = "orbit-issues" },
+    ] },
+  ],
+]

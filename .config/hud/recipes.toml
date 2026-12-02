@@ -1,0 +1,37 @@
+[recipe.weather]
+command = "curl -s 'wttr.in?0' | sed '/^Location:/d'"
+refresh = 900
+
+[recipe.reminders]
+fit = true
+columns = ["title", "due"]
+colors = { due = "gray italic" }
+keys.enter = { run = ["open", "x-apple-reminderkit://REMCDReminder/{{.id}}"], quit = true }
+keys."c" = ["rem", "complete", "{{.id}}"]
+refresh = 300
+
+[recipe.obsidian-recent]
+command = '''
+obsidian eval code='JSON.stringify(app.vault.getMarkdownFiles().sort((a, b) => b.stat.mtime - a.stat.mtime).slice(0, 30)
+  .map(f => ({ icon: app.metadataCache.getFileCache(f)?.frontmatter?.icon ?? "", name: f.basename, folder: f.parent.path, path: f.path,
+    modified: new Date(f.stat.mtime).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) })))' | sed 's/^=> //'
+'''
+columns = ["icon", "name", "folder"]
+labels = { icon = "" }
+colors = { modified = "gray italic", folder = "gray" }
+keys.enter = { run = ["sh", "-c", 'obsidian open path="$1" && open -a Obsidian', "sh", "{{.path}}"], quit = true }
+keys."space" = ["sh", "-c", 'cd ~/c/second-brain && exec nvim "$1"', "sh", "{{.path}}"]
+refresh = 60
+
+[recipe.obsidian-projects]
+command = '''
+obsidian eval code='JSON.stringify(app.vault.getMarkdownFiles()
+  .filter(f => ["Projects/Active", "Projects/Waiting For", "Inbox"].includes(f.parent.path))
+  .sort((a, b) => b.stat.mtime - a.stat.mtime)
+  .map(f => ({ icon: app.metadataCache.getFileCache(f)?.frontmatter?.icon ?? "", name: f.basename, folder: f.parent.path, path: f.path })))' | sed 's/^=> //'
+'''
+columns = ["icon", "name"]
+labels = { icon = "" }
+keys.enter = { run = ["sh", "-c", 'obsidian open path="$1" && open -a Obsidian', "sh", "{{.path}}"], quit = true }
+keys."space" = ["sh", "-c", 'cd ~/c/second-brain && exec nvim "$1"', "sh", "{{.path}}"]
+refresh = 60

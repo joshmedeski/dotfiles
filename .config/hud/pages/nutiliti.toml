@@ -1,0 +1,102 @@
+[recipe.nutiliti-work]
+cache = { name = "nutiliti-work", ttl = "24h" }
+command = '''
+cd ~/c/nu
+repo=Nutiliti/nutiliti
+retry() { for i in 1 2 3; do "$@" && return; sleep 2; done; return 1; }
+work=$(retry pnpm -s work --json) || exit 1
+wts=$(retry sesh worktree list -r $repo --json) || exit 1
+backlog=$(retry gh api graphql --paginate --slurp -f q="repo:$repo assignee:@me is:open" -f query='query($q: String!, $endCursor: String) { search(query: $q, type: ISSUE, first: 100, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes { ... on Issue { number projectItems(first: 10) { nodes { project { number } fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } } } } } } } }') || exit 1
+backlog=$(echo "$backlog" | jq '[.[].data.search.nodes[] | select(any(.projectItems.nodes[]?; .project.number == 4 and .fieldValueByName.name == "Backlog")) | .number]')
+prs=$(retry gh pr list -R $repo --author @me --state open --search '-label:"Do Not Merge"' --json number) || exit 1
+branches=$(echo "$wts" | jq -r '.[].Path' | while read -r p; do printf '%s\t%s\n' "$p" "$(git -C "$p" branch --show-current 2>/dev/null)"; done |
+  jq -Rn '[inputs | split("\t") | {key: .[0], value: .[1]}] | from_entries')
+q=$(jq -rn --argjson work "$work" --argjson wts "$wts" --argjson prs "$prs" --argjson backlog "$backlog" '
+  "number title url state updatedAt projectItems(first: 5) { nodes { project { number } fieldValueByName(name: \"Status\") { ... on ProjectV2ItemFieldSingleSelectValue { name } } } }" as $f
+  | [$work.items[].number, $wts[].Number, $prs[].number, $backlog[]] | unique
+  | map("n\(.): issueOrPullRequest(number: \(.)) { ... on Issue { \($f) issueFieldValues(first: 10) { nodes { ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } } } } } ... on PullRequest { \($f) author { login } headRefName mergeStateStatus reviewDecision closingIssuesReferences(first: 5) { nodes { number } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } }")
+  | "{ viewer { login } repository(owner: \"Nutiliti\", name: \"nutiliti\") { \(join(" ")) } }"')
+data=$(retry gh api graphql -f query="$q") || exit 1
+echo "$data" | jq --argjson wts "$wts" --argjson branches "$branches" '
+  ($wts | map({path: .Path, number: .Number, branch: $branches[.Path]})) as $trees
+  | .data.viewer.login as $me
+  | [.data.repository[] | select(. and (.headRefName == null or .author.login == $me))] as $nodes
+  | [$nodes[] | select(.headRefName and .state == "OPEN") | .headRefName as $b
+    | . + {issues: ([.closingIssuesReferences.nodes[].number] + [$trees[] | select(.branch == $b) | .number]),
+        color: (if .mergeStateStatus == "DIRTY" or .reviewDecision == "CHANGES_REQUESTED"
+            or (.commits.nodes[0].commit.statusCheckRollup.state | IN("FAILURE", "ERROR"))
+          then "red" elif .mergeStateStatus == "CLEAN" then "green" else "yellow" end)}] as $open
+  | ([$nodes[] | select(.headRefName | not) | .number]) as $issueNumbers
+  | [$nodes[] | select(.headRefName and (.number as $n | $open | any(.number == $n and any(.issues[]; IN($issueNumbers[])))) | not)
+    | . as $i | (.issueFieldValues.nodes // []) as $f
+    | (if .headRefName then [$open[] | select(.number == $i.number)] else [$open[] | select(any(.issues[]; . == $i.number))] end)[0] as $pr
+    | [$trees[] | select(.number == $i.number or (.branch != "" and .branch == ($pr.headRefName // $i.headRefName)))][0] as $wt
+    | {number, title, url, state, updatedAt,
+       type: (if .headRefName then "pr" else "issue" end),
+       status: ([.projectItems.nodes[] | select(.project.number == 4) | .fieldValueByName.name // empty][0] // "No Status"),
+       priority: [$f[] | select(.field.name == "Priority") | .name][0],
+       effort: [$f[] | select(.field.name == "Effort") | .name][0],
+       path: ($wt.path // ""),
+       prUrl: ($pr.url // ""),
+       worktree: (if $wt then "" else "" end),
+       pr: (if $pr then "" else "" end),
+       prColor: ($pr.color // "")}
+      + (if $wt then {wtPath: $wt.path} else {} end)]
+  | sort_by(.updatedAt) | reverse
+  | sort_by(
+      (.status as $s | ["Merged", "In Review", "Blocked", "In Progress", "Backlog", "Triage", "Completed", "Icebox", "Technical Iteration"] | index($s) // 9),
+      (.priority as $p | ["Urgent", "High", "Medium", "Low"] | index($p) // 4))
+  | map(.priorityColor = ({Urgent: "magenta", High: "red", Medium: "yellow", Low: "green"}[.priority // ""] // "")
+    | .priority |= (if . then "" else "" end)
+    | .effortColor = ({Low: "green", Medium: "yellow", High: "red"}[.effort // ""] // "")
+    | .effort |= (if . then "󰊚" else "" end))'
+'''
+columns = ["title", "number", "priority", "effort", "status", "worktree", "pr"]
+labels = { worktree = "", pr = "", number = "#", priority = "", effort = "" }
+colors = { worktree = "gray", pr = "{{.prColor}}", number = "gray", priority = "{{.priorityColor}}", effort = "{{.effortColor}}", status = { Triage = "#9198a1", "In Progress" = "#ab7df8", Blocked = "#f85149", "In Review" = "#d29922", Merged = "#3fb950", "No Status" = "gray", "Technical Iteration" = "gray", Icebox = "gray", Backlog = "gray", Completed = "gray" } }
+keys.enter = { run = ["sh", "-c", '''if [ -n "$1" ]; then sesh connect "$1"; elif [ "$3" = pr ]; then sesh worktree connect "$2" --pr -r Nutiliti/nutiliti; else sesh worktree connect "$2" -r Nutiliti/nutiliti; fi''', "sh", "{{.path}}", "{{.number}}", "{{.type}}"], quit = true }
+keys."x" = { run = ["sh", "-c", '''g=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir) && b=$(git -C "$1" branch --show-current) && git --git-dir="$g" worktree remove "$1" && git --git-dir="$g" branch -D "$b"''', "sh", "{{.wtPath}}"], confirm = "Delete worktree and branch for #{{.number}} {{.title}}?", bust = ["nutiliti-work"] }
+keys."o" = ["open", "{{.url}}"]
+keys."p" = ["open", "{{.prUrl}}"]
+
+[recipe.obsidian-nutiliti]
+command = '''
+obsidian eval code='JSON.stringify(app.vault.getMarkdownFiles()
+  .filter(f => [].concat(app.metadataCache.getFileCache(f)?.frontmatter?.areas ?? []).some(a => String(a).toLowerCase() === "[[nutiliti]]"))
+  .sort((a, b) => b.stat.mtime - a.stat.mtime)
+  .map(f => ({ icon: app.metadataCache.getFileCache(f)?.frontmatter?.icon ?? "", name: f.basename, folder: f.parent.path, path: f.path,
+    modified: new Date(f.stat.mtime).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) })))' | sed 's/^=> //'
+'''
+columns = ["icon", "name", "folder"]
+labels = { icon = "" }
+colors = { folder = "gray", modified = "gray italic" }
+keys.enter = { run = ["sh", "-c", 'obsidian open path="$1" && open -a Obsidian', "sh", "{{.path}}"], quit = true }
+keys."space" = ["sh", "-c", 'cd ~/c/second-brain && exec nvim "$1"', "sh", "{{.path}}"]
+refresh = 60
+
+[[page]]
+title = "Nutiliti"
+sections = [
+  [
+    { stack = [
+      { tabs = [
+        { title = "Active", recipe = "nutiliti-work", where = { status = ["In Review", "In Progress"] } },
+        { title = "Backlog", recipe = "nutiliti-work", where = { status = "Backlog" } },
+        { title = "All", recipe = "nutiliti-work" },
+        { title = "Worktrees", recipe = "nutiliti-work", where = { worktree = "\ue725" } },
+        { title = "PRs", recipe = "nutiliti-work", where = { pr = "\uf407" } },
+        { title = "In Progress", recipe = "nutiliti-work", where = { status = "In Progress" } },
+        { title = "In Review", recipe = "nutiliti-work", where = { status = "In Review" } },
+        { title = "Merged", recipe = "nutiliti-work", where = { status = "Merged" } },
+        { title = "Triage", recipe = "nutiliti-work", where = { status = "Triage" } },
+      ] },
+    ] },
+    { stack = [
+      { title = "Reminders", recipe = "reminders", command = '''
+rem list -l Nutiliti --incomplete -o json | jq 'sort_by(.due_date // "~")
+  | map(.title = .name | .due = (if .due_date then .due_date | strptime("%Y-%m-%dT%H:%M:%S") | strftime("%a %b %e") else "" end))'
+''' },
+      { title = "Notes", recipe = "obsidian-nutiliti" },
+    ] },
+  ],
+]

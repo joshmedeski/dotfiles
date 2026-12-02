@@ -1,0 +1,64 @@
+[recipe.ha]
+cache = "30s"
+command = '''
+H="Authorization: Bearer $HASS_TOKEN"
+a="$(curl -sf -H "$H" -d '{"template":"{% set ns = namespace(o=[]) %}{% for a in areas() %}{% set ns.o = ns.o + [[area_name(a), area_entities(a) | reject(\"is_hidden_entity\") | list]] %}{% endfor %}{{ ns.o | tojson }}"}' "$HASS_URL/api/template")"
+curl -sf -H "$H" "$HASS_URL/api/states" | jq --argjson areas "$a" '
+  def hex: [(. / 16 | floor), (. % 16)] | map("0123456789abcdef"[.:.+1]) | join("");
+  def icon: .state as $s | .attributes.device_class as $c |
+    if .domain == "light" then (if $s == "on" then "󰛨" else "󰌶" end)
+    elif .domain == "fan" then (if $s == "on" then "󰈐" else "󰠝" end)
+    elif .domain == "climate" then ({cool: "󰜗", heat: "󰈸"}[$s] // "󰎓")
+    elif .domain == "cover" and $c == "garage" then (if $s == "closed" then "󰛙" else "󰛚" end)
+    elif .domain == "cover" then (if $s == "closed" then "󰂬" else "󱀑" end)
+    elif .domain == "lock" then (if $s == "locked" then "󰌾" else "󰌿" end)
+    elif .domain == "media_player" and $c == "tv" then (if $s == "off" then "󰠻" else "󰔂" end)
+    elif .domain == "media_player" and $c == "speaker" then (if $s == "off" then "󰓄" else "󰓃" end)
+    elif .domain == "media_player" then "󰄘"
+    elif .domain == "vacuum" then "󰜍"
+    elif .domain == "person" then (if $s == "home" then "󰋜" else "󰾛" end)
+    else "" end;
+  def color:
+    if .state | IN("off", "not_home", "closed", "locked", "idle", "standby", "docked") then "gray"
+    elif .domain == "light" then (if .attributes.rgb_color then "#" + (.attributes.rgb_color | map(hex) | join("")) else "#ffc66d" end)
+    elif .state == "cool" then "cyan"
+    elif .state == "heat" then "red"
+    elif .state | IN("open", "opening", "unlocked") then "yellow"
+    else "green" end;
+  ([$areas[] | .[0] as $a | .[1][] | {key: ., value: $a}] | from_entries) as $area
+  | map(.domain = (.entity_id | split(".")[0])
+    | select(.state != "unavailable" and (.domain | IN("light", "fan", "climate", "cover", "lock", "media_player", "vacuum", "person")))
+    | .area = ($area[.entity_id] // (if .domain == "person" then "People" else null end))
+    | select(.area)
+    | {area, domain, icon: icon, color: color, name: .attributes.friendly_name, state, entity_id})
+  | sort_by(.domain, .name)'
+'''
+columns = ["icon", "name", "state"]
+labels = { icon = "" }
+headers = false
+refresh = 30
+colors = { icon = "{{.color}}", state = "gray" }
+keys.enter = ["sh", "-c", "curl -sf -X POST -H \"Authorization: Bearer $HASS_TOKEN\" -d '{\"entity_id\":\"{{.entity_id}}\"}' \"$HASS_URL/api/services/homeassistant/toggle\" >/dev/null"]
+
+[[page]]
+title = "Home Assistant"
+sections = [
+  [
+    { title = "Living Room", recipe = "ha", where = { area = "Living Room" } },
+    { title = "Kitchen", recipe = "ha", where = { area = "Kitchen" } },
+    { stack = [
+      { title = "Garage", recipe = "ha", where = { area = "Garage" }, keys.enter = { run = ["sh", "-c", "curl -sf -X POST -H \"Authorization: Bearer $HASS_TOKEN\" -d '{\"entity_id\":\"{{.entity_id}}\"}' \"$HASS_URL/api/services/homeassistant/toggle\" >/dev/null"], confirm = "Toggle {{.name}}?" } },
+      { title = "Driveway", recipe = "ha", where = { area = "Driveway" }, fit = true },
+      { title = "Staircase", recipe = "ha", where = { area = "Staircase" }, fit = true },
+    ] },
+  ],
+  [
+    { title = "Office", recipe = "ha", where = { area = "Office" } },
+    { title = "Bedroom", recipe = "ha", where = { area = "Bedroom" } },
+    { stack = [
+      { title = "People", recipe = "ha", where = { area = "People" }, fit = true },
+      { title = "Hallway", recipe = "ha", where = { area = "Hallway" }, fit = true },
+      { title = "Study", recipe = "ha", where = { area = "Study" }, fit = true },
+    ] },
+  ],
+]

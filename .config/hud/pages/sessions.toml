@@ -1,0 +1,51 @@
+[recipe.sesh]
+command = "sesh list --json"
+columns = ["Icon", "Name", "Path"]
+labels = { Icon = "" }
+keys.enter = { run = ["sesh", "connect", "{{.Name}}"], quit = true }
+keys."ctrl+d" = ["tmux", "kill-session", "-t", "{{.Name}}"]
+
+[recipe.nutiliti-worktrees]
+cache = "5m"
+command = "sesh worktree list -r Nutiliti/nutiliti --json"
+columns = ["Title", "Number", "State"]
+labels = { Number = "#" }
+keys.enter = { run = ["sesh", "worktree", "connect", "{{.Number}}", "-r", "Nutiliti/nutiliti"], quit = true }
+keys."o" = ["gh", "browse", "{{.Number}}", "-R", "Nutiliti/nutiliti"]
+colors = { State = { OPEN = "green", CLOSED = "red", MERGED = "magenta" } }
+
+[recipe.sesh-worktrees]
+cache = "5m"
+command = "sesh worktree list -r joshmedeski/sesh --json"
+columns = ["Title", "State"]
+keys.enter = { run = ["sesh", "worktree", "connect", "{{.Number}}", "-r", "joshmedeski/sesh"], quit = true }
+keys."o" = ["gh", "browse", "{{.Number}}", "-R", "joshmedeski/sesh"]
+colors = { State = { OPEN = "green", CLOSED = "red", MERGED = "magenta" } }
+fit = true
+
+[[page]]
+title = "Sessions"
+sections = [
+  [
+    { title = "Sessions", recipe = "sesh", command = "sesh list -t --json", columns = [
+      "Icon",
+      "Name",
+      "WindowNames",
+      "Alerts",
+    ], labels = { Icon = "", WindowNames = "Windows" } },
+    { title = "Weather", recipe = "weather" },
+  ],
+  [
+    { title = "Config + Zoxide", recipe = "sesh", command = "sesh list -c -z -d --json", columns = [
+      "Icon",
+      "Name",
+    ], headers = false, cache = { name = "sesh-config-zoxide", watch = [
+      "~/.config/sesh/sesh.toml",
+      "~/.config/sesh/configs/windows.toml",
+      "~/.config/sesh/configs/configs.toml",
+      "~/Library/Application Support/zoxide/db.zo",
+    ] } },
+    { title = "Nutiliti/nutiliti", recipe = "nutiliti-worktrees" },
+    { title = "joshmedeski/sesh", recipe = "sesh-worktrees" },
+  ],
+]

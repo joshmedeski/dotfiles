@@ -1,0 +1,15 @@
+[[page]]
+title = "Second Brain"
+sections = [
+  [
+    { stack = [
+      { title = "Recent Notes", recipe = "obsidian-recent", fit = true, command = '''
+obsidian eval code='JSON.stringify(app.vault.getMarkdownFiles().sort((a, b) => b.stat.mtime - a.stat.mtime).slice(0, 5)
+  .map(f => ({ icon: app.metadataCache.getFileCache(f)?.frontmatter?.icon ?? "", name: f.basename, folder: f.parent.path, path: f.path })))' | sed 's/^=> //'
+''' },
+      { title = "Inbox", recipe = "obsidian-projects", where = { folder = "Inbox" }, fit = true },
+      { title = "Active Projects", recipe = "obsidian-projects", where = { folder = "Projects/Active" }, fit = true },
+      { title = "Waiting For", recipe = "obsidian-projects", where = { folder = "Projects/Waiting For" }, fit = true },
+    ] },
+  ],
+]

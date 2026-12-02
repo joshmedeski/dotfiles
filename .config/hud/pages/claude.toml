@@ -1,0 +1,24 @@
+[recipe.claude-conversations]
+command = '''
+cd ~/.claude/projects && {
+  stat -f 'm:%N:%m' -- ./*/*.jsonl
+  rg -o -N --no-heading --max-depth 2 -g '*.jsonl' '"aiTitle":"(?:[^"\\]|\\.)*"' . | sed 's/^/t:/'
+  rg -o -N --no-heading --max-depth 2 -g '*.jsonl' -m1 '"cwd":"(?:[^"\\]|\\.)*"' . | sed 's/^/c:/'
+} | jq -R -n --arg home "$HOME" '
+  reduce (inputs | capture("^(?<k>.):(?<p>[^:]*):(?<v>.*)$")) as $l ({}; .[$l.p][$l.k] = $l.v)
+  | to_entries | map(select(.value.t)) | sort_by(.value.m | -tonumber)
+  | map(.value as $v | ("{" + ($v.c // "\"cwd\":\"\"") + "}" | fromjson.cwd) as $cwd | {
+      title: ("{" + $v.t + "}" | fromjson.aiTitle),
+      project: ($cwd | sub("^" + $home; "~")),
+      cwd: $cwd,
+      id: (.key | split("/") | last | rtrimstr(".jsonl")),
+      updated: ($v.m | tonumber | strflocaltime("%a %b %e %l:%M %p"))})'
+'''
+columns = ["title", "project", "updated"]
+colors = { project = "gray", updated = "gray italic" }
+keys.enter = { run = ["sh", "-c", 'cd "$1" && exec claude --resume "$2"', "sh", "{{.cwd}}", "{{.id}}"], quit = true }
+refresh = 60
+
+[[page]]
+title = "Claude"
+sections = [[{ title = "Conversations", recipe = "claude-conversations" }]]

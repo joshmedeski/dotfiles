@@ -1,0 +1,62 @@
+[recipe.sesh-work]
+cache = { name = "sesh-work", ttl = "5m" }
+command = '''
+repo=joshmedeski/sesh
+wts=$(sesh worktree list -r $repo --json)
+branches=$(echo "$wts" | jq -r '.[].Path' | while read -r p; do printf '%s\t%s\t%s\n' "$p" "$(git -C "$p" branch --show-current)" "$(git -C "$p" log -1 --format=%ct)"; done |
+  jq -Rn '[inputs | split("\t") | {key: .[0], value: {branch: .[1], updated: (.[2] | tonumber? // 0)}}] | from_entries')
+prs=$(gh pr list -R $repo --state open --limit 200 --json number,title,author,updatedAt,headRefName,mergeStateStatus,reviewDecision,statusCheckRollup,closingIssuesReferences)
+issues=$(gh issue list -R $repo --state open --limit 100 --json number,title,author,updatedAt)
+jq -n --arg me "${repo%/*}" --argjson wts "$wts" --argjson branches "$branches" --argjson prs "$prs" --argjson issues "$issues" '
+  def status: if .mergeStateStatus == "DIRTY" or .reviewDecision == "CHANGES_REQUESTED"
+      or any(.statusCheckRollup[]; [.conclusion, .state] | any(IN("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED")))
+    then "red" elif .mergeStateStatus == "CLEAN" then "green" else "yellow" end;
+  def who: .author.login | if . == $me then "" else . end;
+  ($prs | map({key: .headRefName, value: .}) | from_entries) as $pr
+  | [$wts[] | {number: .Number, title: .Title, path: .Path, branch: ($branches[.Path].branch // ""), updated: ($branches[.Path].updated // 0)}] as $trees
+  | ([$trees[].number] + [$prs[].closingIssuesReferences[].number]) as $covered
+  | [$trees[] | $pr[.branch] as $p | {type: "worktree", number, title, path, updated, author: ($p | if . then who else "" end),
+      icon: (if $p then "" else "" end), color: (if $p then ($p | status) else "magenta" end)}]
+  + [$prs[] | select((.headRefName | IN($trees[].branch)) or (.number | IN($trees[].number)) | not)
+      | {type: "pr", number, title, path: "", updated: (.updatedAt | fromdateiso8601), author: who, icon: "", color: status}]
+  + [$issues[] | select(.number | IN($covered[]) | not)
+      | {type: "issue", number, title, path: "", updated: (.updatedAt | fromdateiso8601), author: who, icon: "", color: "gray"}]
+  | sort_by(-.updated)'
+'''
+columns = ["icon", "title", "number", "author"]
+labels = { icon = "", number = "#" }
+colors = { icon = "{{.color}}", number = "gray", author = "gray" }
+keys.enter = { run = ["sh", "-c", '''if [ -n "$1" ]; then sesh connect "$1"; elif [ "$3" = pr ]; then sesh worktree connect "$2" --pr -r joshmedeski/sesh; else sesh worktree connect "$2" -r joshmedeski/sesh; fi''', "sh", "{{.path}}", "{{.number}}", "{{.type}}"], quit = true }
+keys."o" = ["gh", "browse", "{{.number}}", "-R", "joshmedeski/sesh"]
+keys."x" = { run = ["sh", "-c", '''g=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir) && b=$(git -C "$1" branch --show-current) && git --git-dir="$g" worktree remove "$1" && git --git-dir="$g" branch -D "$b"''', "sh", "{{.path}}"], confirm = "Delete worktree and branch for #{{.number}} {{.title}}?", bust = ["sesh-work"] }
+refresh = 300
+
+[recipe.obsidian-sesh]
+command = '''
+obsidian eval code='JSON.stringify(app.vault.getMarkdownFiles()
+  .filter(f => [].concat(app.metadataCache.getFileCache(f)?.frontmatter?.areas ?? []).some(a => String(a).toLowerCase() === "[[sesh]]"))
+  .sort((a, b) => b.stat.mtime - a.stat.mtime)
+  .map(f => ({ icon: app.metadataCache.getFileCache(f)?.frontmatter?.icon ?? "", name: f.basename, folder: f.parent.path, path: f.path })))' | sed 's/^=> //'
+'''
+columns = ["icon", "name", "folder"]
+labels = { icon = "" }
+colors = { folder = "gray" }
+keys.enter = { run = ["sh", "-c", 'obsidian open path="$1" && open -a Obsidian', "sh", "{{.path}}"], quit = true }
+keys."space" = ["sh", "-c", 'cd ~/c/second-brain && exec nvim "$1"', "sh", "{{.path}}"]
+refresh = 60
+
+[[page]]
+title = "sesh"
+sections = [
+  [
+    { stack = [
+      { tabs = [
+        { title = "All", recipe = "sesh-work" },
+        { title = "Worktrees", recipe = "sesh-work", where = { type = "worktree" } },
+        { title = "PRs", recipe = "sesh-work", where = { type = "pr" } },
+        { title = "Issues", recipe = "sesh-work", where = { type = "issue" } },
+      ] },
+    ] },
+    { title = "Sesh Notes", recipe = "obsidian-sesh" },
+  ],
+]

@@ -1,0 +1,93 @@
+[recipe.messages]
+command = '''
+imsg chats --limit 1000 --json | jq -s '
+(map(select(.is_group | not) | select(.contact_name) | {key: .participants[0], value: (.contact_name | split(" ")[0])}) | from_entries) as $contacts
+| map((.display_name | gsub("^\\s+|\\s+$"; "")) as $title | [.participants[] | $contacts[.] // .] as $people | {
+  name: ([.contact_name, $title,
+    (select(.is_group) | $people | if length > 1 then (.[:-1] | join(", ")) + " & " + .[-1] else .[0] end),
+    .name] | map(select(. != null and . != "")) | first),
+  contact: (if .contact_name or $title != "" or (.is_group and any(.participants[]; $contacts[.])) then "known" else "unknown" end),
+  when: (.last_message_at | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601 | strflocaltime("%a %b %e %l:%M %p")),
+  url: ("sms://open?groupid=" + (.identifier | @uri))})
+| (map(select(.contact == "known"))[:30]) + (map(select(.contact == "unknown"))[:30])'
+'''
+columns = ["name", "when"]
+keys.enter = { run = ["open", "{{.url}}"], quit = true }
+colors = { when = "gray italic" }
+headers = false
+refresh = 60
+
+[recipe.calendar]
+command = '''
+ical upcoming --exclude-calendar Birthdays -o json | jq --argjson cals "$(ical calendars -o json)" 'map(. as $e
+  | .color = ($cals[] | select(.id == $e.calendar_id) | .color)
+  | .icon = ({ "Life": "🌱", "Personal": "👕", "Josh/Diane": "💑", "More To Life": "🌎", "Holidays in United States": "🎉",
+      "Medeski Solutions": "💼", "Work Hours": "⏰", "Calendar": "🏠", "United States holidays": "🎉", "Birthdays": "🎂" }[.calendar] // "📅")
+  | .when = ($e.start_date | fromdateiso8601 | strflocaltime(if $e.all_day then "%a %b %e" else "%a %b %e %l:%M %p" end))
+  | .url = "ical://ekevent/\($e.occurrence_date // $e.start_date | gsub("[-:]"; ""))/\($e.id)?method=show&options=more")'
+'''
+days = 3
+date = "start_date"
+end = "end_date"
+columns = ["icon", "title"]
+keys.enter = { run = ["open", "{{.url}}"], quit = true }
+refresh = 300
+fit = true
+
+[recipe.now-playing]
+command = '''
+osascript -l JavaScript -e 'const m = Application("Music");
+  JSON.stringify(m.running() && m.playerState() !== "stopped"
+    ? [{ state: m.playerState(), title: m.currentTrack.name(), artist: m.currentTrack.artist(), album: m.currentTrack.album() }]
+    : [])'
+'''
+columns = ["title", "artist", "album"]
+colors = { artist = "gray", album = "gray italic" }
+refresh = 5
+fit = true
+headers = false
+
+[[page]]
+title = "Life"
+sections = [
+  [
+    { stack = [
+      { tabs = [
+        { title = "Messages", recipe = "messages", where = { contact = "known" } },
+        { title = "Unknown", recipe = "messages", where = { contact = "unknown" } },
+      ] },
+      { title = "Calendars", recipe = "calendar" },
+      { title = "Weather", recipe = "weather" },
+    ] },
+    { stack = [
+      { tabs = [
+        { title = "Recent Notes", recipe = "obsidian-recent" },
+        { title = "Active Projects", recipe = "obsidian-projects", where = { folder = "Projects/Active" } },
+        { title = "Waiting For", recipe = "obsidian-projects", where = { folder = "Projects/Waiting For" } },
+        { title = "Inbox", recipe = "obsidian-projects", where = { folder = "Inbox" } },
+      ] },
+      { title = "Now Playing", recipe = "now-playing" },
+    ] },
+  ],
+  [
+    { stack = [
+      { title = "Inbox", recipe = "reminders", command = '''
+rem list -l Inbox --incomplete -o json | jq 'sort_by(.due_date // "~")
+  | map(.title = .name | .due = (if .due_date then .due_date | strptime("%Y-%m-%dT%H:%M:%S") | strftime("%a %b %e") else "" end))'
+''' },
+      { title = "Other Lists", recipe = "reminders", columns = [
+        "due",
+        "title",
+        "list_name",
+      ], command = '''
+rem list --incomplete -o json | jq 'map(select(.list_name | IN("Inbox", "Nutiliti", "Groceries") | not))
+  | sort_by(.due_date // "~")
+  | map(.title = .name | .due = (if .due_date then .due_date | strptime("%Y-%m-%dT%H:%M:%S") | strftime("%a %b %e") else "" end))'
+''' },
+    ] },
+    { title = "Nutiliti", recipe = "reminders", command = '''
+rem list -l Nutiliti --incomplete -o json | jq 'sort_by(.due_date // "~")
+  | map(.title = .name | .due = (if .due_date then .due_date | strptime("%Y-%m-%dT%H:%M:%S") | strftime("%a %b %e") else "" end))'
+''' },
+  ],
+]
