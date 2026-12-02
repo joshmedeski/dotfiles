@@ -132,3 +132,12 @@ alias_auto_connect = true
 # [[session]]
 # name = "lazyvim config (legacy)"
 # path = "~/c/dotfiles/.config/lazyvim"
+
+[[session]]
+name = "rex config"
+icon = "🦖"
+path = "~/c/dotfiles/.config/rex"
+startup_command = "nvim init.lua && exit"
+preview_command = "bat --language=lua --style=snip --color=always {}/init.lua"
+alias = "rx"
+alias_auto_connect = true

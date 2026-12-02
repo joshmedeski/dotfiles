@@ -13,16 +13,16 @@
 title = Ghostty
 
 background-image-fit = cover
-background-image = ~/c/second-brain/resources/Wallpapers/Mt Hood Wallpaper.jpeg
+background-image = '/Users/joshmedeski/c/second-brain/Assets/Wallpapers/ahsoka-hood.jpeg'
+background-image-opacity = 0.8
 
-background-image-opacity = 0.1
+# custom-shader = ./shaders/globe.glsl
+# custom-shader = ./shaders/starfield.glsl
+# custom-shader = ./shaders/planar-light-tunnel.glsl
+# custom-shader = ./shaders/nebula.glsl
+# custom-shader = ./shaders/matrix-hallway.glsl
 # background
 # shader
-# custom-shader = ./shaders/starfield.glsl
-# custom-shader = ./shaders/matrix-hallway.glsl
-# custom-shader = ./shaders/nebula.glsl
-# custom-shader = ./shaders/planar-light-tunnel.glsl
-# custom-shader = ./shaders/globe.glsl
 # BUG: Improper handling of window title sequences can lead to arbitrary command execution
 # https://github.com/ghostty-org/ghostty/security/advisories/GHSA-5hcq-3j4q-4v6p
 # custom-shader-animation = true
@@ -33,7 +33,7 @@ shell-integration = fish
 ## shell ##
 ###########
 command = "/opt/homebrew/bin/fish --login"
-initial-command = "/opt/homebrew/bin/fish --login -c 'sesh_start'"
+initial-command = "/opt/homebrew/bin/fish --login -c 'sesh picker'"
 shell-integration-features = "no-cursor,sudo,title"
 
 macos-titlebar-style = hidden

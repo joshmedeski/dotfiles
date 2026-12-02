@@ -12,6 +12,21 @@ issuesSections:
     filters: is:open assignee:@me
   - title: Involved
     filters: is:open involves:@me -author:@me
+notificationsSections:
+  - title: All
+    filters: ""
+  - title: Created
+    filters: "reason:author"
+  - title: Participating
+    filters: "reason:participating"
+  - title: Mentioned
+    filters: "reason:mention"
+  - title: Review Requested
+    filters: "reason:review-requested"
+  - title: Assigned
+    filters: "reason:assign"
+  - title: Subscribed
+    filters: "reason:subscribed"
 defaults:
   preview:
     open: true
@@ -72,7 +87,7 @@ repoPaths:
 theme:
   ui:
     table:
-      showSeparator: true
-      compact: false
+      showSeparator: false
+      compact: true
 pager:
   diff: ""

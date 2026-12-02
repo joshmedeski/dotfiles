@@ -25,6 +25,9 @@ gui:
       - cyan
     unstagedChangesColor:
       - white
+    authorColors:
+      "joshmedeski": "blue"
+      "Josh Medeski": "blue"
   commitLength:
     show: true
   mouseEvents: true
@@ -36,13 +39,10 @@ gui:
   showCommandLog: false
   showBottomLine: false
   commandLogSize: 8
-  authorColors:
-    "joshmedeski": "blue"
-    "Josh Medeski": "blue"
 git:
   # Diff pagers to experiment with. The FIRST entry is the default on startup.
   # Press `|` (choosePager) inside lazygit to switch between them live — no restart needed.
-  pagers:
+  diffRenderers:
     # diff-so-fancy
     # - pager: diff-so-fancy
     # delta with jump-to-editor hyperlinks (default)
@@ -50,12 +50,15 @@ git:
     # delta, plain
     # - pager: delta --paging=never
     # difftastic, inline (structural/semantic diff; needs externalDiffCommand)
-    - externalDiffCommand: difft --color=always --display=inline
+    - command: difft --color=always --display=inline
+      type: extDiff
     # difftastic, side-by-side
-    - externalDiffCommand: difft --color=always --display=side-by-side
-    # ydiff, side-by-side wrapped to panel width
-    # - pager: ydiff -p cat -s --wrap --width={{columnWidth}}
-    #   colorArg: never
+    - command: difft --color=always --display=side-by-side
+      # ydiff, side-by-side wrapped to panel width
+      # - pager: ydiff -p cat -s --wrap --width={{columnWidth}}
+      #   colorArg: never
+
+      type: extDiff
   merging:
     # only applicable to unix users
     manualCommit: false
@@ -130,11 +133,6 @@ customCommands:
     context: "files"
     loadingText: "Commitizen prompt"
     output: terminal
-  - key: "<c-g>"
-    context: "files"
-    command: "lumen draft | tee >(pbcopy)"
-    loadingText: "Generating message..."
-    output: popup
   - key: "<ctrl+shift+g>"
     context: "files"
     command: "lumen draft -c {{.Form.Context | quote}} | tee >(pbcopy)"

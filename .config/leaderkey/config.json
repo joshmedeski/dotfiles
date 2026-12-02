@@ -26,7 +26,7 @@
       "key": "i",
       "label": "Issue Worktree",
       "type": "command",
-      "value": "/Users/joshmedeski/go/bin/sesh worktree connect --browser --switch"
+      "value": "/usr/bin/env PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin /Users/joshmedeski/go/bin/sesh worktree connect --browser --switch"
     },
     {
       "key": "m",

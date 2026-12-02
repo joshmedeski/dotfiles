@@ -19,7 +19,7 @@ repos:
     defaultBranch: main
     listDisplayMode: directory
     #where should treekanga put the worktrees, assumes starting in the $HOME directory
-    worktreeTargetDir: /c/nu
+    worktreeTargetDir: /c/nu/w
     postScript: ~/.config/bin/nu_setup
     autoRunPostScript: true
     # Folders to register with zoxide for quick navigation

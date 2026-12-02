@@ -75,3 +75,4 @@ app_support/lazygit/state.yml
 .config/fish/conf.d/context7.fish
 .config/fish/conf.d/github.fish
 # .config/wezterm/plugins
+*.resh-backup-*

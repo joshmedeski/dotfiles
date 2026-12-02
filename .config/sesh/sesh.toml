@@ -10,6 +10,8 @@
 # Smart session manager for the terminal
 # https://github.com/joshmedeski/sesh
 
+multiplexer = "rex"
+
 strict_mode = false
 cache = true
 separator_aware = true
