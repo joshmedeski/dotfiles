@@ -53,7 +53,7 @@ abbr ee "espanso edit"
 abbr er "espanso restart"
 
 abbr fi "fisher install"
-abbr ff "fastfetch"
+abbr ff fastfetch
 abbr fr "fisher refresh"
 abbr fu "fisher update"
 abbr fl "fisher list | sed 's/.*/"&"/'"
@@ -88,12 +88,13 @@ abbr grau "git remote add upstream"
 abbr grv "git remote -v"
 abbr gs "git status"
 abbr gst "git status"
-abbr gwl "git_worktree_list"
+abbr gwl git_worktree_list
 abbr gwr "git worktree remove"
+abbr gwc git_worktree_cleanup
 
 abbr hd "history delete --exact --case-sensitive \'(history | fzf-tmux -p -m)\'"
 
-abbr j "just"
+abbr j just
 abbr jb "just build"
 abbr jl "just --list"
 abbr jt "just test"
@@ -125,7 +126,7 @@ abbr ns "nu seed"
 abbr nw nu_new_worktree
 
 abbr o "open ."
-abbr oc "opencode"
+abbr oc opencode
 abbr ok "overmind kill"
 abbr or "overmind restart"
 abbr os "overmind start -D"
@@ -160,14 +161,14 @@ abbr qs qmd-search
 
 abbr rmr "rm -rf"
 
-abbr s sesh_start
+abbr s "sesh picker --no-cache"
 abbr s. "sesh connect ."
 abbr sc "sesh clone --cmdDir ~/c (pbpaste)"
 abbr sf "source ~/.config/fish/config.fish"
 abbr sr "sesh root"
 
 abbr ta "tmux attach"
-abbr tk "treekanga"
+abbr tk treekanga
 abbr tka "treekanga add"
 abbr tkl "treekanga list"
 abbr tr "tldr --list | fzf --header 'tldr (tealdeer)' --reverse --preview 'tldr {1} --color=always' --preview-window=right,80% | xargs tldr"

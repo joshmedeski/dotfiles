@@ -9,7 +9,7 @@ set -g _fish_ai_config_path (test -z "$XDG_CONFIG_HOME"; and echo "$HOME/.config
 
 ##
 ## This section creates the keybindings for fish-ai. Modify your `fish-ai.ini`
-## to change the keybindings from their defaults.
+## and restart the terminal emulator to change the keybindings from their defaults.
 ##
 function _fish_ai_bind --description "Create keybindings for fish-ai."
     if test -n ("$_fish_ai_install_dir/bin/lookup_setting" keymap_1)
@@ -37,11 +37,13 @@ function _fish_ai_bind --description "Create keybindings for fish-ai."
     else
         set -g _fish_ai_bind_command bind
     end
-    $_fish_ai_bind_command $_fish_ai_keymap_1 _fish_ai_codify_or_explain
-    $_fish_ai_bind_command $_fish_ai_keymap_2 _fish_ai_autocomplete_or_fix
+    bind -M insert $_fish_ai_keymap_1 _fish_ai_codify_or_explain
+    bind $_fish_ai_keymap_1 _fish_ai_codify_or_explain
+    bind -M insert $_fish_ai_keymap_2 _fish_ai_autocomplete_or_fix
+    bind $_fish_ai_keymap_2 _fish_ai_autocomplete_or_fix
 end
 
-if test -d "$_fish_ai_install_dir"
+if status is-interactive && test -d "$_fish_ai_install_dir"
     _fish_ai_bind
 end
 
@@ -71,7 +73,6 @@ function _fish_ai_install --on-event fish_ai_install
     end
     _fish_ai_python_version_check
     _fish_ai_symlink_truststore
-    _fish_ai_autoconfig_gh_models
     _fish_ai_bind
     if ! test -f "$_fish_ai_config_path"
         echo "🤗 You must create a configuration file before the plugin can be used!"
@@ -112,6 +113,18 @@ function _fish_ai_update --on-event fish_ai_update
             sed -i '/^temperature\s*=/d' "$_fish_ai_config_path"
             echo "🌇 The 'temperature' parameter is no longer supported and has been removed from your configuration."
         end
+    end
+    # Upgrade to fish-ai 2.10.6
+    if test "$provider" = cohere
+        set -l model ("$_fish_ai_install_dir/bin/lookup_setting" model)
+        if test -z "$model"
+            echo "👋 Please specify the Cohere model you want to use in '$_fish_ai_config_path'."
+        end
+    end
+    # Upgrade to fish-ai 2.13.0
+    if grep -qE 'provider\s*=\s*"?mistral"?' "$_fish_ai_config_path"
+        echo "🍿 Migrating the Mistral AI provider to OpenAI SDK."
+        sed -i -E 's|^provider\s*=\s*"?mistral"?|provider = self-hosted\nserver = https://api.mistral.ai/v1|g' "$_fish_ai_config_path"
     end
 
     _fish_ai_set_python_version
@@ -217,31 +230,6 @@ function _fish_ai_warn_plaintext_api_keys --description "Warn about plaintext AP
         set_color normal
         echo "."
     end
-end
-
-function _fish_ai_autoconfig_gh_models --description "Deploy configuration for GitHub Models."
-    if test -f "$_fish_ai_config_path"
-        return
-    end
-    if ! type -q gh
-        return
-    end
-    if test -z (gh auth token 2>/dev/null)
-        return
-    end
-    if test -z (gh ext ls | grep "gh models" 2>/dev/null)
-        return
-    end
-    echo "[fish-ai]" >>"$_fish_ai_config_path"
-    echo "configuration = github" >>"$_fish_ai_config_path"
-    echo "" >>"$_fish_ai_config_path"
-    echo "[github]" >>"$_fish_ai_config_path"
-    echo "provider = self-hosted" >>"$_fish_ai_config_path"
-    echo "server = https://models.inference.ai.azure.com" >>"$_fish_ai_config_path"
-    echo "api_key = $(gh auth token)" >>"$_fish_ai_config_path"
-    echo "model = gpt-4o-mini" >>"$_fish_ai_config_path"
-
-    echo "😺 Access to GitHub Models has been automatically configured for you!"
 end
 
 function _fish_ai_show_progress_indicator --description "Show a progress indicator."

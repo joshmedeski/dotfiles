@@ -1,11 +1,17 @@
 # PATH additions, toolchain config, and source commands
 
+# pst
+fish_add_path /Users/joshmedeski/c/pst/bin
+
 # Bun
 set --export BUN_INSTALL "$HOME/.bun"
 set --export PATH $BUN_INSTALL/bin $PATH
 
 # Cargo
 fish_add_path $HOME/.cargo/bin
+
+# sessions
+fish_add_path /Users/joshmedeski/c/sessions/dist
 
 # Ghostty
 fish_add_path /Applications/Ghostty.app/Contents/MacOS
@@ -39,6 +45,6 @@ source "$HOME/.cargo/env.fish"
 set -Ux TMUX_PLUGIN_MANAGER_PATH "$HOME/.config/tmux/plugins"
 
 # uv / build toolchain
-set -x CPPFLAGS "-I/opt/homebrew/include"
-set -x LDFLAGS "-L/opt/homebrew/lib"
+set -x CPPFLAGS -I/opt/homebrew/include
+set -x LDFLAGS -L/opt/homebrew/lib
 source "$HOME/.local/bin/env.fish"
