@@ -215,6 +215,10 @@ if.app-id = 'net.imput.helium'
 run = ['move-node-to-workspace w']
 
 [[on-window-detected]]
+if.app-id = 'com.officecommun.search'
+run = ['move-node-to-workspace w']
+
+[[on-window-detected]]
 if.app-id = 'com.apple.MobileSMS'
 run = ['move-node-to-workspace m']
 

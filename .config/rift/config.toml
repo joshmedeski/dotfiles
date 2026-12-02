@@ -16,14 +16,14 @@ animation_fps = 100.0
 #   and you must toggle activation via a keybind (toggle_space_activated).
 # - If false, spaces are managed by default and you can disable specific ones.
 # Default is true; uncomment to change.
-#default_disable = false
+default_disable = false
 
 # Mouse/Focus behavior
 # - focus_follows_mouse: moving the mouse into a window focuses it
 # - mouse_follows_focus: when focus changes, move the mouse to the focused window
 # - mouse_hides_on_focus: hide the mouse cursor after focusing a window
-focus_follows_mouse = true
-mouse_follows_focus = true
+focus_follows_mouse = false
+mouse_follows_focus = false
 mouse_hides_on_focus = true
 # focus_follows_mouse_disable_hotkey temporarily suspends focus-follows-mouse while held
 # e.g. "Fn"; omit or set to null to keep focus-follows-mouse always active
@@ -120,7 +120,7 @@ propagate_to_workspace_swipe = false
 # How much of each stacked window sticks out (in pixels)
 # Set to 0.0 to have them directly on top of each other.
 # Recommended: 30-50 for clear edges while keeping focus visible.
-stack_offset = 40.0
+stack_offset = 0.0
 
 # Default stacking orientation when creating a new stack.
 # Options:
@@ -255,7 +255,25 @@ workspace_rules = []
 # Workspace names (indexed order). If fewer than default_workspace_count are provided,
 # remaining workspaces are named "Workspace X".
 # Do not provide more names than default_workspace_count.
-workspace_names = ["a", "b", "d", "f", "g", "h", "j", "m", "n", "o", "p", "q", "s", "t", "w", "x", "y"]
+workspace_names = [
+  "a",
+  "b",
+  "d",
+  "f",
+  "g",
+  "h",
+  "j",
+  "m",
+  "n",
+  "o",
+  "p",
+  "q",
+  "s",
+  "t",
+  "w",
+  "x",
+  "y",
+]
 
 # App rules (automatic assignment)
 # Define rules that match new windows and set properties (workspace, floating, etc).
@@ -321,32 +339,33 @@ workspace_names = ["a", "b", "d", "f", "g", "h", "j", "m", "n", "o", "p", "q", "
 #
 # By default there are no app rules; add or uncomment rules below as needed.
 app_rules = [
-  { app_id = "com.github.wez.wezterm", workspace = "a" },
-  { app_id = "com.google.Chrome", workspace = "a" },
-  { app_id = "org.blenderfoundation.blender", workspace = "b" },
-  { app_id = "com.bambulab.bambu-studio", workspace = "b" },
-  { app_id = "com.hnc.Discord", workspace = "m" },
-  { app_id = "com.figma.Desktop", workspace = "f" },
-  { app_id = "org.yanex.marta", workspace = "f" },
-  { app_id = "com.apple.finder", workspace = "f" },
-  { app_id = "io.robbie.HomeAssistant", workspace = "h" },
-  { app_id = "com.electron.playlist", workspace = "j" },
-  { app_id = "com.apple.MobileSMS", workspace = "m" },
-  { app_id = "net.whatsapp.WhatsApp", workspace = "m" },
-  { app_id = "notion.id", workspace = "n" },
-  { app_id = "com.obsproject.obs-studio", workspace = "o" },
-  { app_id = "com.apple.Music", workspace = "p" },
-  { app_id = "br.com.marcosatanaka.musicbox", workspace = "p" },
-  { app_id = "md.obsidian", workspace = "s" },
-  { app_id = "com.microsoft.teams2", workspace = "m" },
-  { app_id = "company.thebrowser.Browser", workspace = "w" },
-  { app_id = "net.imput.helium", workspace = "w" },
-  { app_id = "com.officecommun.search", workspace = "w" },
-  { app_id = "com.apple.dt.Xcode", workspace = "x" },
-  { app_id = "com.apple.iphonesimulator", workspace = "x" },
-  { app_id = "com.flexibits.fantastical2.mac", workspace = "y" },
-  { app_id = "com.apple.iCal", workspace = "y" },
-  { app_id = "com.apple.reminders", workspace = "y" },
+  { app_id = "com.github.wez.wezterm", workspace = "a", focus = true },
+  { app_id = "com.google.Chrome", workspace = "a", focus = true },
+  { app_id = "org.blenderfoundation.blender", workspace = "b", focus = true },
+  { app_id = "com.bambulab.bambu-studio", workspace = "b", focus = true },
+  { app_id = "com.hnc.Discord", workspace = "m", focus = true },
+  { app_id = "com.figma.Desktop", workspace = "f", focus = true },
+  { app_id = "org.yanex.marta", workspace = "f", focus = true },
+  { app_id = "com.apple.finder", workspace = "f", focus = true },
+  { app_id = "io.robbie.HomeAssistant", workspace = "h", focus = true },
+  { app_id = "com.electron.playlist", workspace = "j", focus = true },
+  { app_id = "com.apple.MobileSMS", workspace = "m", focus = true },
+  { app_id = "net.whatsapp.WhatsApp", workspace = "m", focus = true },
+  { app_id = "notion.id", workspace = "n", focus = true },
+  { app_id = "com.obsproject.obs-studio", workspace = "o", focus = true },
+  { app_id = "com.apple.Music", workspace = "p", focus = true },
+  { app_id = "br.com.marcosatanaka.musicbox", workspace = "p", focus = true },
+  { app_id = "md.obsidian", workspace = "s", focus = true },
+  { app_id = "com.microsoft.teams2", workspace = "m", focus = true },
+  { app_id = "company.thebrowser.Browser", workspace = "w", focus = true },
+  { app_id = "net.imput.helium", workspace = "w", focus = true },
+  { app_id = "com.officecommun.search", workspace = "w", focus = true },
+  { app_id = "com.apple.dt.Xcode", workspace = "x", focus = true },
+  { app_id = "com.apple.iphonesimulator", workspace = "x", focus = true },
+  { app_id = "com.flexibits.fantastical2.mac", workspace = "y", focus = true },
+  { app_id = "com.apple.iCal", workspace = "y", focus = true },
+  { app_id = "com.apple.reminders", workspace = "y", focus = true },
+  { app_id = "com.stengo.DeskPad", manage = false },
 ]
 
 # Modifier combinations that can be reused in key bindings
@@ -421,8 +440,55 @@ comb1 = "Alt + Shift"
 "comb1 + 2" = { move_window_to_workspace = 2 }
 "comb1 + 3" = { move_window_to_workspace = 3 }
 
-"comb1 + A" = { "exec" = ["/opt/homebrew/bin/rift-cli", "execute", "workspace", "move-window", "0", "--follow"] }
-"comb1 + W" = { "exec" = ["/opt/homebrew/bin/rift-cli", "execute", "workspace", "move-window", "14", "--follow"] }
+"comb1 + A" = { "exec" = [
+  "/opt/homebrew/bin/rift-cli",
+  "execute",
+  "workspace",
+  "move-window",
+  "0",
+  "--follow",
+] }
+"comb1 + W" = { "exec" = [
+  "/opt/homebrew/bin/rift-cli",
+  "execute",
+  "workspace",
+  "move-window",
+  "14",
+  "--follow",
+] }
+
+"comb1 + Up" = { "exec" = [
+  "/opt/homebrew/bin/rift-cli",
+  "execute",
+  "display",
+  "move-workspace",
+  "--direction",
+  "up",
+] }
+"comb1 + Down" = { "exec" = [
+  "/opt/homebrew/bin/rift-cli",
+  "execute",
+  "display",
+  "move-workspace",
+  "--direction",
+  "down",
+] }
+"comb1 + Ctrl + Up" = { "exec" = [
+  "/opt/homebrew/bin/rift-cli",
+  "execute",
+  "display",
+  "focus",
+  "--direction",
+  "up",
+] }
+"comb1 + Ctrl + Down" = { "exec" = [
+  "/opt/homebrew/bin/rift-cli",
+  "execute",
+  "display",
+  "focus",
+  "--direction",
+  "down",
+] }
 
 "Alt + Tab" = "switch_to_last_workspace"
 
@@ -438,6 +504,11 @@ comb1 = "Alt + Shift"
 "Alt + Ctrl + Down" = { join_window = "down" }
 "Alt + Comma" = "toggle_stack"
 "Alt + Slash" = "toggle_orientation"
+"Alt + Period" = { "exec" = [
+  "/bin/sh",
+  "-c",
+  "r=/opt/homebrew/bin/rift-cli; [ \"$($r query workspace-layout | /usr/bin/jq -r '.[] | select(.is_active).layout_mode')\" = stack ] && m=bsp || m=stack; $r execute workspace set-layout $m",
+] }
 "Alt + Ctrl + E" = "unjoin_windows"
 
 "Alt + Shift + Space" = "toggle_window_floating"
