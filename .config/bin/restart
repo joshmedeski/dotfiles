@@ -5,3 +5,5 @@
 killall node
 pkill -9 -f "nvim --embed"
 tmux kill-server
+sleep 1
+sesh cache refresh

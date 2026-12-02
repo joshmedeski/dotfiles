@@ -7,84 +7,152 @@
 #  ╚═════╝ ╚═╝     ╚═════╝ ╚═╝  ╚═╝   ╚═╝   ╚══════╝
 #  A script to update all the things
 
-# TODO: update to use AI to summarize
-
+set -l FONT (random choice (path basename -E (figlet -I2)/*.flf))
 gum style \
     --foreground 12 --border-foreground 12 --border double \
-    --align center --width 60 --margin "1 0" --padding "1 0" \
-    '██╗   ██╗██████╗ ██████╗  █████╗ ████████╗███████╗
-██║   ██║██╔══██╗██╔══██╗██╔══██╗╚══██╔══╝██╔════╝
-██║   ██║██████╔╝██║  ██║███████║   ██║   █████╗  
-██║   ██║██╔═══╝ ██║  ██║██╔══██║   ██║   ██╔══╝  
-╚██████╔╝██║     ██████╔╝██║  ██║   ██║   ███████╗
- ╚═════╝ ╚═╝     ╚═════╝ ╚═╝  ╚═╝   ╚═╝   ╚══════╝'
+    --margin "1 0" --padding "1 2" \
+    (figlet -w (tput cols) -f $FONT update | string collect)
 
-set -l NOW (date +"%Y-%m-%d-%H-%M-%S")
-echo -e "$NOW\n" >>/tmp/u-$NOW.txt
+set -gx COREPACK_ENABLE_DOWNLOAD_PROMPT 0
 
-tmux split-window -h "tail -f /tmp/u-$NOW.txt"
+set -g NOW (date +"%Y-%m-%d-%H-%M-%S")
+set -g LOG /tmp/u-$NOW.txt
 
-# gh cli extensions
-set GH_EXTENSION_UPDATE $(gum spin --spinner globe --title "🐙 gh extensions upgrading..." -- gh extension upgrade --all)
+# Tallied by `step` and reported in the completion banner at the end.
+set -g STEP_COUNT 0
+set -g FAILED_TITLES
 
-echo "✅ 🐙 gh extensions upgraded"
-# echo "$GH_EXTENSION_UPDATE" | mods --role updates_gh_dash --no-cache -q
+echo "# System update $NOW" >$LOG
+echo >>$LOG
 
-echo $GH_EXTENSION_UPDATE >>/tmp/u-$NOW.txt
-echo "\n" >>/tmp/u-$NOW.txt
+# Some Homebrew casks ship pkg installers that ask for sudo. A gum spinner
+# hides the child's prompt, so authenticate up front and keep the timestamp
+# warm for the whole run — otherwise a step hangs on an invisible prompt.
+if not sudo -n true 2>/dev/null
+    gum style --foreground 3 "🔐 sudo is needed for some Homebrew casks"
+    if not sudo -v
+        gum style --foreground 9 "❌ sudo authentication failed, aborting"
+        exit 1
+    end
+end
 
-# tpm
-# gum spin --spinner globe --title "🪟 tpm plugins updating..." -- ~/.config/tmux/plugins/tpm/bin/update_plugins all >>/tmp/u-$NOW.txt
+# Refresh the sudo timestamp every minute; exits on its own when this script does.
+set -l PARENT_PID $fish_pid
+fish -c "while kill -0 $PARENT_PID 2>/dev/null; sudo -n -v 2>/dev/null; sleep 60; end" &
+set -g SUDO_KEEPALIVE_PID $last_pid
+disown $SUDO_KEEPALIVE_PID 2>/dev/null
 
-# tpm redux plugins
-gum spin --spinner globe --title "🪟 tpm redux plugins updating..." -- ~/.config/tmux/plugins/tpm-redux/bin/update >>/tmp/u-$NOW.txt
+function __update_release_sudo --on-event fish_exit
+    if set -q SUDO_KEEPALIVE_PID
+        kill $SUDO_KEEPALIVE_PID 2>/dev/null
+    end
+end
 
-echo "\n" >>/tmp/u-$NOW.txt
-echo "✅ 🪟 tpm plugins updated"
+# Run one update step: spinner while it works, single status line when done.
+# All stdout/stderr from the command lands in $LOG under a labeled section.
+function step -a title cmd
+    echo "===== $title =====" >>$LOG
+    set -g STEP_COUNT (math $STEP_COUNT + 1)
+    if gum spin --spinner globe --title "$title..." -- fish -c "begin; $cmd; end >>$LOG 2>&1"
+        gum style --foreground 10 "✅ $title"
+    else
+        gum style --foreground 9 "❌ $title (see $LOG)"
+        echo "[FAILED] $title" >>$LOG
+        set -ga FAILED_TITLES $title
+    end
+    echo >>$LOG
+end
 
-gum spin --spinner globe --title "🐠 fisher plugins updating..." -- fisher update >>/tmp/u-$NOW.txt
-echo "\n" >>/tmp/u-$NOW.txt
-echo "✅ 🐠 fisher plugins updated"
+function skip -a title
+    gum style --foreground 8 "⏭️  $title (not installed)"
+    echo "===== $title =====" >>$LOG
+    echo "skipped: not installed" >>$LOG
+    echo >>$LOG
+end
+
+# Like `skip`, but for a step that is installed and simply has no work to do.
+function nothing -a title reason
+    gum style --foreground 8 "⏭️  $title ($reason)"
+    echo "===== $title =====" >>$LOG
+    echo "skipped: $reason" >>$LOG
+    echo >>$LOG
+end
+
+step "🐙 gh extensions" "gh extension upgrade --all"
+
+step "🪟 tpm redux plugins" "~/.config/tmux/plugins/tpm-redux/bin/update"
+
+step "🐠 fisher plugins" "fisher update"
 
 if type -q pi
-    gum spin --spinner globe --title "🌀 pi updating..." -- pi update --all >>/tmp/u-$NOW.txt
-    echo "\n" >>/tmp/u-$NOW.txt
-    echo "✅ 🌀 pi updated"
+    step "🌀 pi" "pi update --all"
 else
-    echo "ℹ️ 🌀 pi not installed" >>/tmp/u-$NOW.txt
+    skip "🌀 pi"
 end
 
 if type -q claude
-    gum spin --spinner globe --title "🤖 claude updating..." -- claude update >>/tmp/u-$NOW.txt
-    echo "\n" >>/tmp/u-$NOW.txt
-    echo "✅ 🤖 claude updated"
+    step "🤖 claude" "claude update"
 else
-    echo "ℹ️ 🤖 claude not installed" >>/tmp/u-$NOW.txt
+    skip "🤖 claude"
 end
 
-# TODO: auto-open neovim instead?
-# gum spin --spinner globe --title "💤 lazy.nvim syncing..." -- nvim --headless "+Lazy! sync" +qa
-# echo "\n" >>/tmp/u-$NOW.txt
-# echo "✅ 💤 lazy.nvim synced"
+# Global node packages, one step per package manager. Each only runs when that
+# manager actually reports something outdated, so a quiet run stays quiet.
+#
+# npm globals live under the *active* node version (fnm keeps a separate
+# node_modules per version), so this updates whichever node is on $PATH now.
+# `npm update -g` honours semver ranges and so never crosses a major; the
+# outdated list is reinstalled at @latest instead, which is what you want for
+# standalone tools rather than libraries.
+if type -q npm
+    set -l NPM_OUTDATED (npm outdated -g --depth=0 --parseable 2>/dev/null | cut -d: -f4)
+    if test -n "$NPM_OUTDATED"
+        step "📦 npm globals" "npm install -g $NPM_OUTDATED"
+    else
+        nothing "📦 npm globals" "nothing outdated"
+    end
+else
+    skip "📦 npm globals"
+end
 
-# gum spin --spinner globe --title "🧰 mason.nvim tools updating" -- nvim --headless -c MasonToolsUpdate -c "autocmd User MasonToolsUpdateCompleted quitall!"
-# echo "\n" >>/tmp/u-$NOW.txt
-# echo "✅ 🧰 mason.nvim tools updated"
+if type -q pnpm
+    set -l PNPM_OUTDATED (pnpm outdated -g 2>/dev/null)
+    if test -n "$PNPM_OUTDATED"
+        step "📦 pnpm globals" "pnpm update -g --latest"
+    else
+        nothing "📦 pnpm globals" "nothing outdated"
+    end
+else
+    skip "📦 pnpm globals"
+end
 
-gum spin --spinner globe --title "🌳 nvim-treesitter updating" -- nvim --headless -c TSUpdate +qa
-echo "\n" >>/tmp/u-$NOW.txt
-echo "✅ 🌳 nvim-treesitter updated"
+# Bun shares one node_modules across every global install, so `bun update -g
+# --latest` would drag transitive deps across majors too. Reinstalling just the
+# top-level entries at @latest keeps the blast radius to the tools themselves.
+if type -q bun
+    set -l BUN_GLOBALS (bun pm ls -g 2>/dev/null |
+        string replace -rf '^[├└]── ' '' |
+        string replace -r '@[^@]+$' '')
+    if test -n "$BUN_GLOBALS"
+        # Unquoted, so @latest is appended to each element rather than once to
+        # the joined string.
+        set -l BUN_SPECS $BUN_GLOBALS"@latest"
+        step "📦 bun globals" "bun add -g $BUN_SPECS"
+    else
+        nothing "📦 bun globals" "no global packages"
+    end
+else
+    skip "📦 bun globals"
+end
 
-# brew writes its "==> New Formulae" block to stderr, so capture both streams
-gum spin --spinner globe --title "🍻 brew updating" -- fish -c "brew update >/tmp/brew-update-$NOW.txt 2>&1"
-cat /tmp/brew-update-$NOW.txt >>/tmp/u-$NOW.txt
-echo "\n" >>/tmp/u-$NOW.txt
-echo "✅ 🍻 brew updated"
+step "🌳 nvim-treesitter" "nvim --headless -c TSUpdate +qa"
+
+step "🍻 brew update" "brew update"
 
 # Capture new Homebrew formulae for review in Obsidian
-set -l NEW_FORMULAE (awk '/^==> New Formulae/{inf=1; next} /^==> (New Casks|Outdated|Deleted|Modified|Renamed)/{inf=0} inf && /^[a-zA-Z0-9].*: /{print}' /tmp/brew-update-$NOW.txt)
+set -l NEW_FORMULAE (awk '/^==> New Formulae/{inf=1; next} /^==> (New Casks|Outdated|Deleted|Modified|Renamed)/{inf=0} inf && /^[a-zA-Z0-9].*: /{print}' $LOG)
 if test -n "$NEW_FORMULAE"
-    set -l OBSIDIAN_FILE "$HOME/c/second-brain/Inbox/New Homebrew Formulas.md"
+    set -l OBSIDIAN_FILE "$HOME/c/second-brain/Resources/New Homebrew Formulas.md"
     mkdir -p (dirname "$OBSIDIAN_FILE")
     if not test -f "$OBSIDIAN_FILE"
         echo "# New Homebrew Formulas" >"$OBSIDIAN_FILE"
@@ -95,37 +163,84 @@ if test -n "$NEW_FORMULAE"
         echo "- $formula" >>"$OBSIDIAN_FILE"
     end
     echo >>"$OBSIDIAN_FILE"
-    echo "✅ 📝 logged "(count $NEW_FORMULAE)" new formula(e) to Obsidian"
+    gum style --foreground 10 "✅ 📝 logged "(count $NEW_FORMULAE)" new formula(e) to Obsidian"
 end
 
 set -l OUTDATED (brew outdated)
-echo $OUTDATED >>/tmp/u-$NOW.txt
-
 if test -n "$OUTDATED"
-    gum spin --spinner globe --title "🍻 brew upgrading" -- brew upgrade >>/tmp/u-$NOW.txt
-    echo "\n" >>/tmp/u-$NOW.txt
-    echo "✅ 🍻 brew upgraded"
-
-    gum spin --spinner globe --title "🍻 brew cleaning up" -- brew cleanup --prune=all >>/tmp/u-$NOW.txt
-    echo "\n" >>/tmp/u-$NOW.txt
-    echo "✅ 🍻 brew cleaned up"
+    step "🍻 brew upgrade" "brew upgrade"
+    step "🍻 brew cleanup" "brew cleanup --prune=all"
 else
-    echo "No outdated brew packages" >>/tmp/u-$NOW.txt
+    nothing "🍻 brew upgrade" "nothing outdated"
 end
 
-gum spin --spinner globe --title "🍻 brew doctoring" -- brew doctor >>/tmp/u-$NOW.txt
-echo "\n" >>/tmp/u-$NOW.txt
-echo "✅ 🍻 brew doctored"
+step "🍻 brew doctor" "brew doctor"
 
-gum spin --spinner globe --title "🍎 mas upgrading" -- mas upgrade >>/tmp/u-$NOW.txt
-echo "\n" >>/tmp/u-$NOW.txt
-echo "✅ 🍎 mas upgraded"
+step "🍎 mas apps" "mas upgrade"
 
-gum spin --spinner globe --title "🧶 fabric upgrading" -- go install github.com/danielmiessler/fabric/cmd/fabric@latest >>/tmp/u-$NOW.txt
-echo "\n" >>/tmp/u-$NOW.txt
-echo "✅ 🧶 fabric upgraded"
+step "🧶 fabric" "go install github.com/danielmiessler/fabric/cmd/fabric@latest"
 
-echo "✅ 🧾 logged to /tmp/u-$NOW.txt"
+if test -x ~/.config/bin/new-stars.sh
+    step "🌟 github stars" "~/.config/bin/new-stars.sh"
+end
 
-# TODO: create fabric prompt to summarize all the updates
-# TODO: output summmary with glow (already done?)
+gum style --foreground 12 --margin "1 0" "🧾 full output logged to $LOG"
+
+# Completion banner. `alerter` blocks until the notification is clicked or
+# times out, so the wait runs in a detached process: this script carries on to
+# the Claude prompt below, and a click minutes later still switches back here.
+#
+# macOS ships no setsid(1), so perl's POSIX one puts the waiter in its own
+# session. Without it, anything that kills this shell's process group takes the
+# waiter with it and leaves a banner on screen that nothing is listening to —
+# clicking it would neither dismiss it nor switch sessions.
+set -l ICON_DIR (dirname (status filename))/icons
+set -l SESSION (tmux display-message -p '#S' 2>/dev/null)
+
+if test (count $FAILED_TITLES) -gt 0
+    set -x CN_SUBTITLE (count $FAILED_TITLES)"/$STEP_COUNT steps failed"
+    set -x CN_MESSAGE (string join ", " $FAILED_TITLES)
+    set -x CN_ICON "$ICON_DIR/x.png"
+else
+    set -x CN_SUBTITLE "all $STEP_COUNT steps succeeded"
+    set -x CN_MESSAGE "Everything is up to date"
+    set -x CN_ICON "$ICON_DIR/check.png"
+end
+
+if test -n "$SESSION"
+    set -x CN_SESSION $SESSION
+    set -x CN_MESSAGE "$CN_MESSAGE — click to jump back to $SESSION"
+end
+
+# Only the session *name* is captured here; the client to switch is resolved by
+# sesh at click time, since a client tty captured minutes earlier is usually
+# stale by then.
+#
+# --ignore-dnd is not about being loud through a Focus mode: with DND on and
+# the flag off, alerter never shows the banner and reports @CONTENTCLICKED
+# immediately, which would yank the tmux client to the update session as if it
+# had been clicked. Showing it for real is the only way to get a real answer.
+set -l WAITER '
+set -l args --ignore-dnd --title "🆙 Updates complete" --subtitle "$CN_SUBTITLE" \
+    --message "$CN_MESSAGE" --group u-update --timeout 1800
+test -f "$CN_ICON" && set -a args --content-image "$CN_ICON"
+set -l result (alerter $args 2>/dev/null)
+if test "$result" = "@CONTENTCLICKED" -a -n "$CN_SESSION"
+    if not sesh connect --switch "$CN_SESSION" 2>/dev/null
+        tmux switch-client -t "$CN_SESSION" 2>/dev/null
+    end
+    open -b com.github.wez.wezterm
+end
+'
+
+/usr/bin/perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die $!' \
+    fish -c "$WAITER" </dev/null >/dev/null 2>&1 &
+disown $last_pid 2>/dev/null
+
+# TODO: swap the prompt below for a dedicated dotfiles skill that knows how to
+# read release notes for each tool (e.g. `claude "/dotfiles-updates $LOG"`).
+if type -q claude
+    if gum confirm "🤖 Learn about / summarize these updates with Claude?"
+        claude "Read the system update log at $LOG and help me learn about what changed. Summarize the notable updates — new versions, breaking changes, and anything worth my attention."
+    end
+end

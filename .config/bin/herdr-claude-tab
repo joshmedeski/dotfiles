@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Jump to (or start) a Claude Code tab in the current Herdr workspace.
+#
+# Herdr port of tmux-claude-window. Instead of matching a 🤖 window name, this
+# asks Herdr's own agent detection for a claude pane in this workspace.
+#
+# Usage: herdr-claude-tab
+set -euo pipefail
+
+export PATH="$HOME/.local/share/mise/shims:/opt/homebrew/bin:$HOME/.config/bin:$PATH"
+
+current=$(herdr pane current)
+workspace=$(jq -r '.result.pane.workspace_id' <<<"$current")
+current_pane=$(jq -r '.result.pane.pane_id' <<<"$current")
+
+target=$(herdr agent list \
+  | jq -r --arg ws "$workspace" '
+      .result.agents[]?
+      | select(.workspace_id == $ws)
+      | select((.agent // "") == "claude")
+      | .pane_id' \
+  | head -1)
+
+if [[ -n "$target" ]]; then
+  [[ "$target" == "$current_pane" ]] || herdr agent focus "$target"
+  exit 0
+fi
+
+# No claude agent in this workspace yet — herdr detects the agent on its own
+# once it starts, so this is just a labelled command tab.
+exec herdr-tab '🤖' claude

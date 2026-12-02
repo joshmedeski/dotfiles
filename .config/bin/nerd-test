@@ -8,3 +8,14 @@ echo "\033[4mUnderline\033[24m"
 echo "== === !== >= <= => </ /> <>"
 echo "契          勒 鈴    "
 echo "    "
+
+# Nerd Fonts version (read from the installed Symbols font) + glyphs new in that release
+nerd_font_file="$HOME/Library/Fonts/SymbolsNerdFontMono-Regular.ttf"
+if [ -f "$nerd_font_file" ]; then
+  nerd_font_version=$(strings "$nerd_font_file" | grep -oE 'Nerd Fonts [0-9]+\.[0-9]+\.[0-9]+' | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+else
+  nerd_font_version="unknown (Symbols Nerd Font not installed)"
+fi
+printf "\n\033[1mNerd Fonts %s\033[0m\n" "$nerd_font_version"
+
+"$(dirname "$0")/nerd-new"

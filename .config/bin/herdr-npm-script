@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Pick an npm script with fzf and run it. Herdr port of the tmux `Y` binding
+# (split-window -v -l 10 "npm run (jq ... | fzf)"), bound as a temporary pane
+# that closes when the command exits.
+#
+# Usage: herdr-npm-script
+set -euo pipefail
+
+export PATH="$HOME/.local/share/mise/shims:/opt/homebrew/bin:$HOME/.config/bin:$PATH"
+
+if [[ ! -f package.json ]]; then
+  echo "herdr-npm-script: no package.json in $PWD" >&2
+  sleep 2
+  exit 1
+fi
+
+script=$(jq -r '.scripts // {} | keys[]' package.json | fzf --no-border) || exit 0
+[[ -n "$script" ]] || exit 0
+
+exec npm run "$script"

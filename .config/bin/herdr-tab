@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Open a new Herdr tab running a command.
+#
+# `herdr tab create` has no --command flag. Typing the command in with
+# `herdr pane run` is unreliable — a brand-new pane drops keystrokes for ~2s
+# until fish finishes sourcing, and pane run joins its argv with spaces so
+# quoting is lost. Instead the command is handed over in HERDR_TAB_CMD and
+# eval'd by the hook at the end of ~/.config/fish/config.fish.
+#
+# Invoke from a `type = "shell"` keybinding (or a normal pane) — `herdr pane
+# current` resolves to the *focused* pane, which a popup would shadow with
+# itself. CLI-created tabs default to $HOME rather than following the focused
+# pane, so the cwd is passed explicitly.
+#
+# Usage: herdr-tab <label> <command> [args...]
+set -euo pipefail
+
+# The herdr server launches keybinding commands, so don't assume a login PATH.
+export PATH="$HOME/.local/share/mise/shims:/opt/homebrew/bin:$HOME/.config/bin:$PATH"
+
+if [[ $# -lt 2 ]]; then
+  echo "usage: herdr-tab <label> <command> [args...]" >&2
+  exit 1
+fi
+
+label=$1
+shift
+
+cwd=$(herdr pane current | jq -r '.result.pane.foreground_cwd // .result.pane.cwd // empty')
+
+# "$*" flattens argv to one string; fish re-parses it, so keep bindings simple.
+herdr tab create \
+  --label "$label" \
+  ${cwd:+--cwd "$cwd"} \
+  --env "HERDR_TAB_CMD=$*" \
+  --focus >/dev/null

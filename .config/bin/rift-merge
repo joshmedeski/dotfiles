@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+workspaces=$(rift-cli query workspaces)
+target=${1:-$(jq -r '.[] | select(.is_active) | .index' <<<"$workspaces")}
+
+jq -r --argjson t "$target" '.[] | select(.index != $t) | .windows[].window_server_id' <<<"$workspaces" |
+  while read -r wid; do
+    rift-cli execute workspace move-window "$target" "$wid"
+  done

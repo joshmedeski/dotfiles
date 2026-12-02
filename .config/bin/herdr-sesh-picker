@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Sesh-powered workspace picker for Herdr.
+# Port of the tmux `K` binding: display-popup -E "sesh picker -idHs".
+#
+# The connecting used to happen here: sesh drove tmux directly, so this script
+# fed `sesh list` to fzf and did its own `herdr workspace create/focus` with
+# the chosen name. Sesh now has a herdr backend — inside herdr it creates and
+# focuses workspaces instead of tmux sessions — so `sesh picker` does the whole
+# job, preview and all, and this is only here to guarantee the env it keys off.
+#
+# HERDR_ENV=1 is set in every process herdr launches, popups included. It is
+# re-exported anyway because it is the one thing this script cannot recover
+# from being wrong: without it sesh would attach a tmux session inside the
+# popup, which dies with the popup.
+#
+# Usage: herdr-sesh-picker
+set -euo pipefail
+
+export PATH="$HOME/.local/share/mise/shims:/opt/homebrew/bin:$HOME/.config/bin:$PATH"
+export HERDR_ENV=1
+
+# -i icons, -d hide duplicates, -H hide attached, -s match spaces to
+# separators. Prompt, placeholder and preview come from sesh.toml's [tui].
+exec sesh picker -idHs

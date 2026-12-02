@@ -13,6 +13,32 @@ if [[ "$1" == "-w" || "$1" == "--wait" ]]; then
 	shift
 fi
 
+stop_spinner() {
+	[ -n "$SPINNER_PID" ] || return
+	kill "$SPINNER_PID" 2>/dev/null
+	wait "$SPINNER_PID" 2>/dev/null
+	tmux set-option -w -t "$TMUX_PANE" @spinner 🌎✅
+}
+
+clear_spinner() {
+	[ -n "$SPINNER_PID" ] || return
+	kill "$SPINNER_PID" 2>/dev/null
+	tmux set-option -wu -t "$TMUX_PANE" @spinner
+}
+
+if [ -n "$TMUX" ]; then
+	(
+		while kill -0 $$ 2>/dev/null; do
+			for globe in 🌍 🌎 🌏; do
+				tmux set-option -w -t "$TMUX_PANE" @spinner "$globe" || exit
+				sleep 0.5
+			done
+		done
+	) &
+	SPINNER_PID=$!
+	trap clear_spinner EXIT
+fi
+
 # Get argument for script key/name, default to dev
 BUILD_SCRIPT="${1:-build}"
 
@@ -88,6 +114,8 @@ if [ -f pnpm-lock.yaml ]; then
 	pnpm run "$BUILD_SCRIPT"
 	BUILT=true
 fi
+
+stop_spinner
 
 MESSAGE="Build complete"
 [ "$BUILT" = false ] && MESSAGE="No build found"

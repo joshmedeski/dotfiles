@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Jump to (or start) a Claude Code window in the current tmux session.
+#
+# Looks for a window in the current session whose name contains 🤖
+# (set by claude-code-tmux-window-name.sh). If one exists, select it.
+# Otherwise open a new window running `claude`.
+#
+# Usage: tmux-claude-window
+set -euo pipefail
+
+if [[ -z "${TMUX:-}" ]]; then
+  echo "tmux-claude-window: not inside a tmux session" >&2
+  exit 1
+fi
+
+target=$(tmux list-windows -F '#{window_id} #{window_name}' \
+  | awk '/🤖/ { print $1; exit }')
+
+if [[ -n "$target" ]]; then
+  current=$(tmux display-message -p '#{window_id}')
+  if [[ "$target" == "$current" ]]; then
+    tmux display-message "🤖 already on the Claude window"
+  else
+    tmux select-window -t "$target"
+  fi
+else
+  tmux new-window -c '#{pane_current_path}' claude
+fi

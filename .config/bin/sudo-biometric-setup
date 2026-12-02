@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Enable Touch ID + Apple Watch authentication for sudo, working inside tmux.
+#
+# Three moving parts:
+#   1. pam-reattach  — reattaches sudo to the GUI session. Without it the
+#                      biometric dialog never appears from inside tmux/screen.
+#   2. pam_tid.so    — Apple's signed Touch ID module. Goes FIRST so the
+#                      fingerprint sensor is what gets armed.
+#   3. pam_watchid   — third-party Swift module using LocalAuthentication's
+#                      deviceOwnerAuthenticationWithBiometricsOrWatch policy.
+#                      No brew formula exists, so it is built from source.
+#                      Its Makefile targets x86_64, so we override the target.
+#
+# Config lands in /etc/pam.d/sudo_local, which macOS preserves across system
+# updates (unlike /etc/pam.d/sudo, which most guides still tell you to edit).
+#
+# Requires: Xcode command line tools, Homebrew, and sudo (will prompt once).
+# Also requires "Apple Watch" toggled on in
+# System Settings > Touch ID & Password.
+#
+# Usage: sudo-biometric-setup
+set -euo pipefail
+
+REPO=https://github.com/biscuitehh/pam-watchid.git
+WATCHID_DEST=/usr/local/lib/pam/pam_watchid.so.2
+REATTACH_SO="$(brew --prefix)/lib/pam/pam_reattach.so"
+
+echo "==> Installing pam-reattach"
+brew list pam-reattach >/dev/null 2>&1 || brew install pam-reattach
+[[ -f "$REATTACH_SO" ]] || { echo "pam_reattach.so not found at $REATTACH_SO" >&2; exit 1; }
+
+echo "==> Building pam_watchid for $(uname -m)"
+build_dir=$(mktemp -d)
+trap 'rm -rf "$build_dir"' EXIT
+git clone --depth 1 "$REPO" "$build_dir/pam-watchid" >/dev/null 2>&1
+(
+  cd "$build_dir/pam-watchid"
+  swiftc watchid-pam-extension.swift \
+    -o pam_watchid.so \
+    -target "$(uname -m)-apple-macosx11.0" \
+    -emit-library
+)
+
+echo "==> Installing modules and PAM config (sudo)"
+sudo mkdir -p /usr/local/lib/pam
+sudo install -m 444 -o root -g wheel \
+  "$build_dir/pam-watchid/pam_watchid.so" "$WATCHID_DEST"
+
+if [[ -f /etc/pam.d/sudo_local ]]; then
+  sudo cp /etc/pam.d/sudo_local "/etc/pam.d/sudo_local.bak.$(date +%s)"
+fi
+
+# pam_reattach MUST come first so the later modules can reach the GUI session.
+# ignore_ssh lets remote SSH sessions fall through to a password prompt.
+#
+# pam_tid.so is second, ahead of pam_watchid, so the fingerprint sensor gets
+# first crack. pam_watchid asks LocalAuthentication for "biometrics OR watch",
+# and that combined policy resolves to the watch whenever a paired, unlocked
+# watch is in range — so if it ran first it would silently make the Touch ID
+# button unreachable. Ordered this way, a fingerprint works immediately and
+# cancelling the Touch ID prompt falls through to the watch.
+sudo tee /etc/pam.d/sudo_local >/dev/null <<PAM
+# Managed by dotfiles: .config/bin/sudo-biometric-setup
+auth       optional       $REATTACH_SO ignore_ssh
+auth       sufficient     pam_tid.so
+auth       sufficient     $WATCHID_DEST "reason=execute a command as root"
+PAM
+sudo chmod 444 /etc/pam.d/sudo_local
+sudo chown root:wheel /etc/pam.d/sudo_local
+
+echo
+echo "==> /etc/pam.d/sudo_local"
+cat /etc/pam.d/sudo_local
+echo
+echo "Done. Test in a NEW tmux pane:  sudo -k; sudo true"

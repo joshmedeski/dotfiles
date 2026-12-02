@@ -11,26 +11,64 @@ set -euo pipefail
 # expected to be dirty.
 #
 # Usage:
-#   git_worktree_cleanup [repo-dir] [--no-size]
+#   git_worktree_cleanup [repo-dir] [--no-size] [--hold]
 #
 #   repo-dir     repo to inspect (default: cwd)
 #   --no-size    don't measure how much disk space the removals freed
 #                (measuring is slow on node_modules-heavy trees)
+#   --hold       wait for q before exiting, so the results stay on screen in a
+#                pane that closes the moment this exits
 
 REPO_DIR=""
 show_size=true
+hold=false
 
 for arg in "$@"; do
   case "$arg" in
     --no-size) show_size=false ;;
+    --hold) hold=true ;;
     -h|--help)
-      sed -n '4,18p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '4,20p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     .) REPO_DIR="$PWD" ;;
     *) REPO_DIR="$arg" ;;
   esac
 done
+
+# Under --hold, every exit path ends here so the results survive the caller
+# closing the moment this returns (a tmux pane spawned just for this run).
+# Registered as an EXIT trap rather than called at the end, so the early exits
+# — no worktrees, nothing to clean, cancelled, a failed GitHub query — hold too.
+# printf rather than gum: the missing-dependency exit below can fire before gum
+# is known to exist.
+#
+# gum probes the terminal for capabilities (DECRQM for synchronized output and
+# grapheme clustering), and the terminal answers on stdin — as escape sequences
+# that land here, long after the query. Read naively they look like a burst of
+# keypresses, so the prompt is printed once and everything unrecognized is
+# swallowed instead of echoed back or treated as an answer.
+hold_for_key() {
+  [[ "$hold" == true ]] || return 0
+  ( : </dev/tty ) 2>/dev/null || return 0
+  local key
+  drain_tty
+  printf '\n  press q to quit '
+  while read -rsn1 key </dev/tty; do
+    [[ "$key" == [Qq] ]] && break
+    # The rest of an escape sequence follows immediately; take it in one go.
+    [[ "$key" == $'\e' ]] && drain_tty
+  done
+  printf '\n'
+}
+
+# Discard whatever is already buffered on the terminal, up to a short lull.
+drain_tty() {
+  local discard
+  while read -rsn1 -t 0.05 discard </dev/tty; do :; done
+  return 0
+}
+trap hold_for_key EXIT
 
 REPO_DIR="${REPO_DIR:-$PWD}"
 
@@ -49,18 +87,28 @@ fi
 cd "$REPO_DIR"
 main_dir="$(git rev-parse --show-toplevel)"
 
-declare -a wt_paths=() wt_branches=()
+declare -a wt_paths=() wt_branches=() wt_heads=()
 
-current_path=""
+# An entry ends in either `branch refs/heads/<name>` or `detached`. Matching
+# only the branch line would silently drop every detached worktree — which is
+# exactly what `sesh worktree connect` creates for someone else's PR.
+current_path="" current_head=""
 while IFS= read -r line; do
   case "$line" in
-    "worktree "*) current_path="${line#worktree }" ;;
-    "branch refs/heads/"*)
-      branch="${line#branch refs/heads/}"
-      if [[ "$current_path" != "$main_dir" ]]; then
-        wt_paths+=("$current_path")
-        wt_branches+=("$branch")
+    "worktree "*)
+      current_path="${line#worktree }"
+      current_head=""
+      ;;
+    "HEAD "*) current_head="${line#HEAD }" ;;
+    "branch refs/heads/"* | detached)
+      [[ "$current_path" == "$main_dir" ]] && continue
+      if [[ "$line" == detached ]]; then
+        wt_branches+=("")
+      else
+        wt_branches+=("${line#branch refs/heads/}")
       fi
+      wt_paths+=("$current_path")
+      wt_heads+=("$current_head")
       ;;
   esac
 done < <(git worktree list --porcelain)
@@ -69,6 +117,59 @@ if [[ ${#wt_paths[@]} -eq 0 ]]; then
   echo "✅ No additional worktrees found"
   exit 0
 fi
+
+# Every worktree needs something to call it, and a detached one has no branch.
+declare -a wt_labels=()
+for i in "${!wt_paths[@]}"; do
+  if [[ -n "${wt_branches[$i]}" ]]; then
+    wt_labels[$i]="${wt_branches[$i]}"
+  else
+    wt_labels[$i]="detached @ ${wt_heads[$i]:0:7}"
+  fi
+done
+
+# ── orphaned directories ─────────────────────────────────────────────────────
+
+# Everything above works from `git worktree list`, so a directory git has lost
+# track of is invisible to it — no amount of filtering downstream can surface
+# one. They turn up by looking where worktrees actually live: the parent
+# directories of the registered ones, so this follows whatever layout a repo
+# uses instead of assuming `w/`.
+#
+# Two kinds, and the difference matters. A dangling `.git` still points at a
+# gitdir that `git worktree prune` deleted, so git refuses the directory
+# outright and even sesh can't name it. A missing `.git` is just a leftover
+# tree. Neither can be removed with `git worktree remove`.
+
+declare -a orphan_paths=() orphan_kinds=()
+
+registered="$(git worktree list --porcelain | awk '/^worktree /{print $2}')"
+
+# Only parents inside the repo. A worktree can legitimately live anywhere —
+# one checked out to ~/c/dev would otherwise make ~/c a search root and report
+# every unrelated project beside it as an orphan. Worktrees kept outside the
+# repo are left out of this check rather than risk that.
+declare -A wt_parents=()
+for path in "${wt_paths[@]}"; do
+  parent="$(dirname "$path")"
+  [[ "$parent" == "$main_dir" || "$parent" != "$main_dir"/* ]] && continue
+  wt_parents["$parent"]=1
+done
+
+for parent in "${!wt_parents[@]}"; do
+  while IFS= read -r dir; do
+    [[ -z "$dir" ]] && continue
+    grep -qxF "$dir" <<< "$registered" && continue
+    if [[ -e "$dir/.git" ]]; then
+      # A directory with a working .git is a repo in its own right, not our mess.
+      git -C "$dir" rev-parse --git-dir >/dev/null 2>&1 && continue
+      orphan_kinds+=("dangling .git")
+    else
+      orphan_kinds+=("no .git")
+    fi
+    orphan_paths+=("$dir")
+  done < <(find "$parent" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort)
+done
 
 # ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -142,18 +243,33 @@ pad() {
 
 # ── one GitHub request for every branch and candidate issue ──────────────────
 
-declare -a issue_numbers=()
+declare -a issue_numbers=() pr_numbers=()
 gql_fields=""
 
 for i in "${!wt_paths[@]}"; do
   branch="${wt_branches[$i]}"
-  # GraphQL string literal — branch names may legitimately contain quotes.
-  gql_branch="${branch//\\/\\\\}"
-  gql_branch="${gql_branch//\"/\\\"}"
+  issue_numbers[$i]=""
+  pr_numbers[$i]=""
 
-  gql_fields+="    pr${i}: pullRequests(headRefName: \"${gql_branch}\", first: 20, states: [OPEN, MERGED, CLOSED], orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number title state } }"$'\n'
+  if [[ -n "$branch" ]]; then
+    # GraphQL string literal — branch names may legitimately contain quotes.
+    gql_branch="${branch//\\/\\\\}"
+    gql_branch="${gql_branch//\"/\\\"}"
 
-  issue_numbers[$i]="$(issue_number_from_branch "$branch")"
+    gql_fields+="    pr${i}: pullRequests(headRefName: \"${gql_branch}\", first: 20, states: [OPEN, MERGED, CLOSED], orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number title state } }"$'\n'
+
+    issue_numbers[$i]="$(issue_number_from_branch "$branch")"
+  else
+    # Detached, so there's no head ref to match a PR by. sesh names these
+    # directories after the PR number it checked out, so ask about that
+    # number directly rather than leaving the row unclassifiable.
+    dir_name="$(basename "${wt_paths[$i]}")"
+    if [[ "$dir_name" =~ ^[0-9]+$ ]]; then
+      pr_numbers[$i]="$dir_name"
+      gql_fields+="    prnum${i}: pullRequest(number: ${dir_name}) { number title state }"$'\n'
+    fi
+  fi
+
   if [[ -n "${issue_numbers[$i]}" ]]; then
     gql_fields+="    issue${i}: issue(number: ${issue_numbers[$i]}) { number title state }"$'\n'
   fi
@@ -162,8 +278,9 @@ done
 gql_json="$(mktemp)"
 gql_err="$(mktemp)"
 size_file="$(mktemp)"
+orphan_size_file="$(mktemp)"
 err_file="$(mktemp)"
-trap 'rm -f "$gql_json" "$gql_err" "$size_file" "$err_file"' EXIT
+trap 'rm -f "$gql_json" "$gql_err" "$size_file" "$orphan_size_file" "$err_file"; hold_for_key' EXIT
 
 nwo="$(gh repo view --json nameWithOwner --jq .nameWithOwner)"
 
@@ -195,6 +312,43 @@ declare -a row_st=() row_ref=() row_title=()
 for i in "${!wt_paths[@]}"; do
   branch="${wt_branches[$i]}"
   landed=0
+
+  if [[ -z "$branch" ]]; then
+    # Detached: classified by the PR its directory is named after, if any.
+    pr_state="" pr_title=""
+    if [[ -n "${pr_numbers[$i]}" ]]; then
+      pr_state="$(jq -r --arg key "prnum$i" \
+        '.data.repository[$key] // empty | .state' "$gql_json")"
+      pr_title="$(jq -r --arg key "prnum$i" \
+        '.data.repository[$key] // empty | .title' "$gql_json")"
+    fi
+    if [[ -n "$pr_state" ]]; then
+      row_ref[$i]="PR #${pr_numbers[$i]}"
+      row_title[$i]="$pr_title"
+      case "$pr_state" in
+        MERGED)
+          row_st[$i]="✅"
+          landed=1
+          ;;
+        CLOSED)
+          row_st[$i]="🚫"
+          landed=1
+          ;;
+        *) row_st[$i]="🚧" ;;
+      esac
+    else
+      row_st[$i]="🚧"
+      row_ref[$i]="—"
+      row_title[$i]="${wt_labels[$i]}"
+    fi
+
+    if [[ "$landed" == 1 ]]; then
+      landed_idx+=("$i")
+    else
+      active_idx+=("$i")
+    fi
+    continue
+  fi
 
   pr_info="$(jq -r --arg key "pr$i" \
     "(.data.repository[\$key].nodes // []) | $pr_jq" "$gql_json")"
@@ -350,6 +504,53 @@ if [[ $dirty_count -gt 0 ]]; then
   gum style --faint "  ${dirty_count} finished worktree(s) have uncommitted work and can't be removed — commit, stash, or discard first"
 fi
 
+# ── orphans, reported ────────────────────────────────────────────────────────
+
+# Reported rather than removed: these need `rm -rf`, and a recursive delete
+# doesn't belong behind the same keypress as `git worktree remove`, which
+# refuses to destroy work it doesn't recognize.
+if [[ ${#orphan_paths[@]} -gt 0 ]]; then
+  declare -a orphan_size=()
+
+  if [[ "$show_size" == true ]]; then
+    declare -a orphan_args=()
+    for i in "${!orphan_paths[@]}"; do orphan_args+=("$i:${orphan_paths[$i]}"); done
+
+    gum spin --spinner dot --title "Measuring ${#orphan_paths[@]} orphaned director(ies)…" -- \
+      bash -c '
+        out="$1"; shift
+        : >"$out"
+        for entry in "$@"; do
+          {
+            kb="$(find "${entry#*:}" -type f -links 1 -exec stat -f %b {} + 2>/dev/null | awk "{s+=\$1} END{print int(s/2)}")"
+            printf "%s\t%s\n" "${entry%%:*}" "${kb:-0}" >>"$out"
+          } &
+        done
+        wait
+      ' _ "$orphan_size_file" "${orphan_args[@]}" || true
+
+    while IFS=$'\t' read -r idx kb; do
+      [[ -z "$idx" ]] && continue
+      orphan_size[$idx]="$kb"
+    done < "$orphan_size_file"
+  fi
+
+  echo
+  gum style --bold "⚠️  ${#orphan_paths[@]} orphaned director(ies) — git no longer tracks these"
+  for i in "${!orphan_paths[@]}"; do
+    size_note=""
+    [[ -n "${orphan_size[$i]:-}" ]] && size_note="   $(human_size "${orphan_size[$i]}")"
+    printf '   %s  %-14s%s\n' \
+      "$(pad "$(short_path "${orphan_paths[$i]}")" "$w_folder")" \
+      "${orphan_kinds[$i]}" "$size_note"
+  done
+  gum style --faint "  A pruned gitdir or a stray checkout — git worktree remove can't touch these."
+  gum style --faint "  Check for anything unpushed, then remove by hand:"
+  for i in "${!orphan_paths[@]}"; do
+    gum style --faint "    rm -rf ${orphan_paths[$i]/#"$HOME"/\~}"
+  done
+fi
+
 # ── open the dirty ones ──────────────────────────────────────────────────────
 
 # Uncommitted work usually means an unfinished session, so offer to reopen them
@@ -466,7 +667,7 @@ if [[ "$show_size" == true ]]; then
       : >"$out"
       for entry in "$@"; do
         {
-          kb="$(du -sk "${entry#*:}" 2>/dev/null | awk "{print \$1}")"
+          kb="$(find "${entry#*:}" -type f -links 1 -exec stat -f %b {} + 2>/dev/null | awk "{s+=\$1} END{print int(s/2)}")"
           printf "%s\t%s\n" "${entry%%:*}" "${kb:-0}" >>"$out"
         } &
       done
@@ -489,21 +690,25 @@ echo
 for i in "${remove_idx[@]}"; do
   path="${wt_paths[$i]}"
   branch="${wt_branches[$i]}"
+  label="${wt_labels[$i]}"
 
-  if ! gum spin --spinner dot --title "Removing ${branch}…" -- \
+  if ! gum spin --spinner dot --title "Removing ${label}…" -- \
     bash -c 'git worktree remove "$1" 2>"$2"' _ "$path" "$err_file"; then
-    echo "🔴 ${branch} — could not remove worktree"
+    echo "🔴 ${label} — could not remove worktree"
     sed 's/^/     /' "$err_file" >&2
     failed_count=$((failed_count + 1))
     continue
   fi
 
-  gum spin --spinner dot --title "Deleting branch ${branch}…" -- \
-    bash -c 'git branch -D "$1" >/dev/null 2>"$2"' _ "$branch" "$err_file" || true
+  # A detached worktree has no branch to delete.
+  if [[ -n "$branch" ]]; then
+    gum spin --spinner dot --title "Deleting branch ${branch}…" -- \
+      bash -c 'git branch -D "$1" >/dev/null 2>"$2"' _ "$branch" "$err_file" || true
+  fi
 
   freed_kb=$(( freed_kb + ${size_kb[$i]:-0} ))
   removed_count=$((removed_count + 1))
-  printf '✅ %s  %s\n' "$(pad "$(short_path "$path")" "$w_folder")" "$branch"
+  printf '✅ %s  %s\n' "$(pad "$(short_path "$path")" "$w_folder")" "$label"
 done
 
 echo

@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ -n ${TMUX_PANE:-} ]]; then
+  current=$(tmux display-message -p -t "$TMUX_PANE" '#S')
+fi
+session="${1:-${current:-}}"
+grace="${TMUX_KILL_GRACE:-5}"
+
+[[ -n $session ]] || { echo "usage: tmux-kill-session <session>" >&2; exit 1; }
+tmux has-session -t "=$session" 2>/dev/null || { echo "no tmux session: $session" >&2; exit 1; }
+
+if [[ $session == "${current:-}" && -z ${TMUX_KILL_DETACHED:-} ]]; then
+  TMUX_KILL_DETACHED=1 nohup "$0" "$session" >/dev/null 2>&1 &
+  exit 0
+fi
+
+descendants() {
+  local child
+  for child in $(pgrep -P "$1"); do
+    [[ $child == "$$" ]] && continue
+    echo "$child"
+    descendants "$child"
+  done
+}
+
+pids=()
+for pane_pid in $(tmux list-panes -s -t "=$session" -F '#{pane_pid}'); do
+  pids+=("$pane_pid" $(descendants "$pane_pid"))
+done
+
+kill -TERM "${pids[@]}" 2>/dev/null || true
+tmux kill-session -t "=$session" 2>/dev/null || true
+
+alive=()
+for _ in $(seq $((grace * 10))); do
+  alive=()
+  for pid in "${pids[@]}"; do
+    kill -0 "$pid" 2>/dev/null && alive+=("$pid")
+  done
+  ((${#alive[@]})) || exit 0
+  sleep 0.1
+done
+
+echo "force killing: $(ps -o pid=,comm= -p "$(IFS=,; echo "${alive[*]}")" | tr '\n' ' ')" >&2
+kill -KILL "${alive[@]}" 2>/dev/null || true
