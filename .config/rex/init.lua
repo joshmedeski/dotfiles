@@ -253,6 +253,29 @@ rex.action({
 })
 
 rex.action({
+	name = "sesh_url",
+	title = "Sesh Open URLs",
+	category = "Sessions",
+	run = function(ctx)
+		local found = check(rex.exec(
+			{ sesh_bin, "url", "--list" },
+			{ env = { HOME = home, PATH = tool_path, REX_BLOCK = ctx.block_id or "rex" }, timeout = 10 }
+		))
+		if not found.ok then
+			error(found.stderr, 0)
+		end
+		if found.stdout:match("^%s*$") then
+			error("No URLs in this pane", 0)
+		end
+		check(rex.session.new_layer({
+			bounds = { 0.25, 0.1, 0.5, 0.8 },
+			focus = true,
+			layout = terminal_block(pane_cwd(ctx), { sesh_bin, "url" }),
+		}))
+	end,
+})
+
+rex.action({
 	name = "sesh_last",
 	title = "Sesh Last Session",
 	category = "Sessions",
@@ -276,6 +299,7 @@ end
 
 rex.bind("cmd+k", "sesh_pick")
 rex.bind("cmd+l", "sesh_last")
+rex.bind("cmd+o", "sesh_url")
 rex.bind("cmd+9", "root_session")
 rex.bind("cmd+q", "kill_session")
 
