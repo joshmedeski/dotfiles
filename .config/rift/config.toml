@@ -340,6 +340,7 @@ workspace_names = [
 # By default there are no app rules; add or uncomment rules below as needed.
 app_rules = [
   { app_id = "com.github.wez.wezterm", workspace = "a", focus = true },
+  { app_id = "com.superlogical.rex", workspace = "a", focus = true },
   { app_id = "com.google.Chrome", workspace = "a", focus = true },
   { app_id = "org.blenderfoundation.blender", workspace = "b", focus = true },
   { app_id = "com.bambulab.bambu-studio", workspace = "b", focus = true },
