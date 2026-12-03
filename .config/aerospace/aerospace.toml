@@ -251,6 +251,10 @@ if.app-id = 'com.google.Chrome'
 run = ['move-node-to-workspace g']
 
 [[on-window-detected]]
+if.app-id = 'com.anysphere.sand'
+run = ['move-node-to-workspace g']
+
+[[on-window-detected]]
 if.app-id = 'com.figma.Desktop'
 run = ['move-node-to-workspace f']
 

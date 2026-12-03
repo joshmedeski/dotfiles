@@ -348,6 +348,7 @@ app_rules = [
   { app_id = "com.figma.Desktop", workspace = "f", focus = true },
   { app_id = "org.yanex.marta", workspace = "f", focus = true },
   { app_id = "com.apple.finder", workspace = "f", focus = true },
+  { app_id = "com.anysphere.sand", workspace = "g", focus = true },
   { app_id = "io.robbie.HomeAssistant", workspace = "h", focus = true },
   { app_id = "com.electron.playlist", workspace = "j", focus = true },
   { app_id = "com.apple.MobileSMS", workspace = "m", focus = true },
