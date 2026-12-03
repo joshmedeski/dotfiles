@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "jq -r '.tool_input.file_path // empty' | grep -q '/\\.config/rex/' || exit 0; out=$(rex config check 2>&1) || { echo \"$out\" >&2; exit 2; }; rex config reload >&2"
+          }
+        ]
+      }
+    ]
+  }
+}
