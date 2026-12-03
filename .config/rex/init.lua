@@ -131,7 +131,7 @@ tab_action("tab_build", "Build in Background Tab", { "build" }, { background = t
 tab_action("tab_dev", "Dev Server Tab", { "dev", "--hold" }, { reuse = true, label = "Dev" })
 tab_action("tab_gh_dash", "GitHub Dashboard Tab", { "ghd" })
 
-local function split_action(name, title, command)
+local function split_action(name, title, command, direction, side)
 	rex.action({
 		name = name,
 		title = title,
@@ -139,8 +139,8 @@ local function split_action(name, title, command)
 		run = function(ctx)
 			check(rex.session.new_split({
 				anchor_id = ctx.block_id,
-				direction = "vertical",
-				side = "after",
+				direction = direction or "vertical",
+				side = side or "after",
 				focus = true,
 				layout = terminal_block(pane_cwd(ctx), command),
 			}))
@@ -148,7 +148,7 @@ local function split_action(name, title, command)
 	})
 end
 
-split_action("claude_split", "Claude in Split", { "claude" })
+split_action("claude_split", "Claude in Split", { "claude" }, "horizontal", "before")
 split_action("editor_split", "Neovim in Split", { "nvim" })
 
 rex.action({
