@@ -287,6 +287,50 @@ rex.action({
 	end,
 })
 
+rex.action({
+	name = "agent_last_done",
+	title = "Go to Last Finished Agent",
+	category = "Sessions",
+	run = function(ctx)
+		local best
+		for _, s in ipairs(check(rex.call("session.list", {})).sessions or {}) do
+			rex.call("session.attach", { session_id = s.session_id })
+			local listed = rex.call("session.list_blocks", { session_id = s.session_id })
+			for _, b in ipairs(listed and listed.blocks or {}) do
+				if b.block_id ~= ctx.block_id and b.creator_name == terminal and b.window_id then
+					local st = rex.block.call(terminal, "program_status", { block_id = b.block_id, session_id = s.session_id })
+					for _, r in ipairs(st and st.records or {}) do
+						if r.state == "done" and (best == nil or r.updated_at > best.at) then
+							best = { at = r.updated_at, session_id = s.session_id, window_id = b.window_id, block_id = b.block_id }
+						end
+					end
+				end
+			end
+		end
+		if best == nil then
+			error("No finished agents", 0)
+		end
+		rex.client.queue("session.select", { session_id = best.session_id, window_id = best.window_id })
+		rex.call("session.focus_block", { session_id = best.session_id, block_id = best.block_id })
+	end,
+})
+
+rex.action({
+	name = "paste_browser_url",
+	title = "Paste Active Browser Tab URL",
+	category = "Panes",
+	run = function(ctx)
+		local r = check(rex.exec(
+			{ "osascript", "-e", 'tell application "Helium" to return URL of active tab of front window' },
+			{ timeout = 5 }
+		))
+		if not r.ok then
+			error(r.stderr, 0)
+		end
+		rex.block.call(terminal, "write", { block_id = ctx.block_id, data = (r.stdout:gsub("%s+$", "")) })
+	end,
+})
+
 local function vim_keys(text)
 	return function()
 		rex.block.call(terminal, "write", { data = text })
@@ -302,6 +346,7 @@ rex.bind("cmd+l", "sesh_last")
 rex.bind("cmd+o", "sesh_url")
 rex.bind("cmd+9", "root_session")
 rex.bind("cmd+q", "kill_session")
+rex.bind("cmd+u", "paste_browser_url")
 
 rex.bind("cmd+t", "client.tab.new")
 rex.bind("cmd+`", "client.tab.next")
@@ -323,7 +368,8 @@ rex.bind("cmd+e", "editor_split")
 rex.bind("cmd+g", "lazygit_popup")
 rex.bind("cmd+a", "claude_split")
 rex.bind("shift+cmd+y", "npm_script_split")
-rex.bind("cmd+j", "hud_layer")
+rex.bind("cmd+j", "agent_last_done")
+rex.bind("cmd+h", "hud_layer")
 
 rex.bind("cmd+w", "pane.send_key", { key = "ctrl+q" })
 rex.bind("cmd+[", "pane.send_key", { key = "ctrl+o" })
