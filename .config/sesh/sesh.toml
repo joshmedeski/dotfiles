@@ -16,6 +16,7 @@ strict_mode = false
 cache = true
 separator_aware = true
 dir_length = 2
+blacklist = ["^scratch$", "^_", '^~/\.config(?:/.*)?$']
 
 # macOS: bring this app to the front after a connect made from outside tmux
 # (leaderkey, osascript), so the session you asked for is the one in front of you.
@@ -64,9 +65,12 @@ replace = "ob/"
 # https://github.com/andrewferrier/memy/issues/172
 # reverse = true
 
+[rex]
+all_hosts = true
+
 [tui]
 show_icons = true
-show_windows = true
+show_windows = false
 prompt = "⚡"
 placeholder = "Choose a session"
 pointer = "👉"
@@ -78,9 +82,12 @@ preview = true
 # window_name_format = "#{?#{pane_title},#{pane_title},#{window_name}}"
 
 [icons]
-tmux = { icon = "🟢" }
-config = { icon = "🔧" }
+tmux = { icon = "🪟" }
+herdr = { icon = "🐑" }
+herdr-app = { icon = "🐑" }
+rex = { icon = "🦖" }
 zoxide = { icon = "📁" }
+config = { icon = "⚙️" }
 
 # Read the active browser tab URL (macOS) for `sesh worktree connect --browser`.
 [browser]
@@ -104,8 +111,6 @@ application = "Helium"
 # alert_level_1_time = 60      # Light alert duration
 # alert_level_2_time = 300     # Medium alert duration
 # alert_level_3_time = 600     # Urgent alert duration
-
-blacklist = ["^scratch$", "^_", '^~/\.config(?:/.*)?$']
 
 # wezterm_wallpapers_dir = "/Users/joshmedeski/.config/wezterm/wallpapers"
 
@@ -135,7 +140,7 @@ alias_auto_connect = true
 # default
 
 [default_session]
-startup_command = "nvim && exit"
+startup_command = "claude && exit"
 # preview_command = "eza --all --git --icons --color=always {}"
 preview_command = "eza --all --icons --color=always {} && echo '---' && git -C {} status --short"
 # startup_command_ignore_dirs = ["~/repos", "~/.config"]
