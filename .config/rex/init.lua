@@ -247,7 +247,7 @@ rex.action({
 		check(rex.session.new_layer({
 			bounds = { 0.1, 0.1, 0.8, 0.8 },
 			focus = true,
-			layout = terminal_block(pane_cwd(ctx), { sesh_bin, "picker" }),
+			layout = terminal_block(pane_cwd(ctx), { "env", "SESH_REX_CLIENT=" .. (ctx.client_id or ""), sesh_bin, "picker" }),
 		}))
 	end,
 })
@@ -280,7 +280,10 @@ rex.action({
 	title = "Sesh Last Session",
 	category = "Sessions",
 	run = function(ctx)
-		local r = check(rex.exec({ sesh_bin, "last" }, { env = { PATH = tool_path, REX_BLOCK = ctx.block_id or "rex" }, timeout = 10 }))
+		local r = check(rex.exec(
+			{ sesh_bin, "last" },
+			{ env = { PATH = tool_path, REX_BLOCK = ctx.block_id or "rex", SESH_REX_CLIENT = ctx.client_id or "" }, timeout = 10 }
+		))
 		if not r.ok then
 			error(r.stderr, 0)
 		end
