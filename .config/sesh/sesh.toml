@@ -19,7 +19,7 @@ dir_length = 2
 
 # macOS: bring this app to the front after a connect made from outside tmux
 # (leaderkey, osascript), so the session you asked for is the one in front of you.
-terminal = "wezterm"
+terminal = "rex"
 
 # git_namer_use_worktree_root = true
 # git_dir_length = 2
