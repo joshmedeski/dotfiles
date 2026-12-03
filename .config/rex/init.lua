@@ -129,9 +129,27 @@ end
 
 tab_action("tab_build", "Build in Background Tab", { "build" }, { background = true, label = "Build" })
 tab_action("tab_dev", "Dev Server Tab", { "dev", "--hold" }, { reuse = true, label = "Dev" })
-tab_action("tab_editor", "Editor Tab", { "nvim" }, { reuse = true })
 tab_action("tab_gh_dash", "GitHub Dashboard Tab", { "ghd" })
-tab_action("tab_claude", "Claude Tab", { "claude" }, { reuse = true })
+
+local function split_action(name, title, command)
+	rex.action({
+		name = name,
+		title = title,
+		category = "Panes",
+		run = function(ctx)
+			check(rex.session.new_split({
+				anchor_id = ctx.block_id,
+				direction = "vertical",
+				side = "after",
+				focus = true,
+				layout = terminal_block(pane_cwd(ctx), command),
+			}))
+		end,
+	})
+end
+
+split_action("claude_split", "Claude in Split", { "claude" })
+split_action("editor_split", "Neovim in Split", { "nvim" })
 
 rex.action({
 	name = "npm_script_split",
@@ -270,12 +288,16 @@ rex.bind("cmd+n", "pane.split.right")
 rex.bind("shift+cmd+n", "pane.split.down")
 rex.bind("shift+cmd+w", "pane.close")
 rex.bind("cmd+z", "pane.zoom")
+rex.bind("ctrl+h", "pane.focus.left")
+rex.bind("ctrl+j", "pane.focus.down")
+rex.bind("ctrl+k", "pane.focus.up")
+rex.bind("ctrl+l", "pane.focus.right")
 
 rex.bind("cmd+b", "tab_build")
 rex.bind("cmd+d", "tab_dev")
-rex.bind("cmd+e", "tab_editor")
+rex.bind("cmd+e", "editor_split")
 rex.bind("cmd+g", "lazygit_popup")
-rex.bind("cmd+a", "tab_claude")
+rex.bind("cmd+a", "claude_split")
 rex.bind("shift+cmd+y", "npm_script_split")
 rex.bind("cmd+j", "hud_layer")
 
