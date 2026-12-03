@@ -149,7 +149,7 @@ local function split_action(name, title, command, direction, side)
 end
 
 split_action("claude_split", "Claude in Split", { "claude" }, "horizontal", "before")
-split_action("editor_split", "Neovim in Split", { "nvim" })
+split_action("editor_split", "Neovim in Split", { "nvim" }, "horizontal", "after")
 
 rex.action({
 	name = "npm_script_split",
