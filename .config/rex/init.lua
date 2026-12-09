@@ -1,38 +1,40 @@
--- >>> resh >>>
-do
-	local result = rex.exec({ "/opt/homebrew/opt/resh/libexec/resh", "print-rex-startup-lua" }, { timeout = 5 })
-	if result and result.ok then
-		local startup, err = loadstring(result.stdout, "@resh startup")
-		if startup then
-			startup()
-		elseif type(err) == "string" then
-			rex.log("warn", err)
-		end
-	end
-end
--- <<< resh <<<
-
 local home = os.getenv("HOME")
-local sex_bin = home .. "/.local/share/mise/installs/github-rtuszik-sex/latest/sex"
-local tool_path = table.concat(
-	{ "/opt/homebrew/bin", "/usr/local/bin", home .. "/go/bin", home .. "/.local/bin", "/usr/bin", "/bin", home .. "/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS" },
-	":"
-)
+local sesh_bin = home .. "/go/bin/sesh"
+local tool_path = table.concat({
+	"/opt/homebrew/bin",
+	"/usr/local/bin",
+	home .. "/go/bin",
+	home .. "/.local/bin",
+	"/usr/bin",
+	"/bin",
+	home
+		.. "/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS",
+}, ":")
 local terminal = "com.superlogical.terminal"
 local shell = "com.superlogical.terminal.shell"
-
--- require("sex").setup({ bin = sex_bin })
--- rex.bind("ctrl+b>shift+t", "sex_pick")
--- rex.bind("ctrl+b>shift+l", "sex_last")
--- rex.bind("ctrl+b>shift+a", "sex_activity")
--- rex.bind("ctrl+b>t", "sex_pick_palette")
--- rex.bind("ctrl+b>a", "sex_activity_palette")
 
 local function check(result, err)
 	if result == nil then
 		error(err, 0)
 	end
 	return result
+end
+
+local function fail(ctx, msg)
+	if ctx.client_id then
+		rex.exec.start(
+			{ "sh", "-c", 'sleep 3; rex -C "$1" do client.notice.dismiss', "sh", ctx.client_id },
+			{ detach = true, env = { PATH = tool_path } }
+		)
+	end
+	local lines = {}
+	for line in (msg or ""):gmatch("[^\n]+") do
+		line = line:match("^%s*(.-)%s*$")
+		if line ~= "" and line ~= "ERROR" then
+			lines[#lines + 1] = line
+		end
+	end
+	error(#lines > 0 and table.concat(lines, " ") or "Failed", 0)
 end
 
 local function pane_cwd(ctx)
@@ -78,8 +80,8 @@ local function runs(block_id, program)
 	return false
 end
 
-local function find_tab(program)
-	local view = rex.session.view({})
+local function find_tab(session_id, program)
+	local view = rex.session.view({ session_id = session_id })
 	for _, w in ipairs(view and view.windows or {}) do
 		for _, layer in ipairs(w.layers or {}) do
 			for _, b in ipairs(layer.blocks or {}) do
@@ -91,14 +93,8 @@ local function find_tab(program)
 	end
 end
 
-local function show_window(window_id)
-	local view = rex.session.view({})
-	for i, w in ipairs(view and view.windows or {}) do
-		if w.window_id == window_id then
-			pcall(rex.client.queue, "client.tab.goto", { index = i })
-			return
-		end
-	end
+local function show_window(session_id, window_id)
+	pcall(rex.client.queue, "session.select", { session_id = session_id, window_id = window_id })
 end
 
 local function tab_action(name, title, command, opts)
@@ -108,27 +104,39 @@ local function tab_action(name, title, command, opts)
 		title = title,
 		category = "Tabs",
 		run = function(ctx)
-			local existing = opts.reuse and find_tab(command[1])
+			local existing = opts.reuse and find_tab(ctx.session_id, command[1])
 			if existing then
-				check(rex.session.focus_window({ window_id = existing }))
-				show_window(existing)
+				check(rex.session.focus_window({ session_id = ctx.session_id, window_id = existing }))
+				show_window(ctx.session_id, existing)
 				return
 			end
 			local cwd = pane_cwd(ctx)
+			local dir = git_root(cwd) or cwd
+			if opts.precheck then
+				local r = rex.exec(opts.precheck, { cwd = dir, env = { PATH = tool_path } })
+				if r and not r.ok then
+					fail(ctx, r.stderr)
+				end
+			end
 			local created = check(rex.session.new_window({
+				session_id = ctx.session_id,
 				focus = not opts.background,
 				window_label = opts.label,
-				layout = terminal_block(git_root(cwd) or cwd, command),
+				layout = terminal_block(dir, command),
 			}))
 			if not opts.background then
-				show_window(created.window_id)
+				show_window(ctx.session_id, created.window_id)
 			end
 		end,
 	})
 end
 
 tab_action("tab_build", "Build in Background Tab", { "build" }, { background = true, label = "Build" })
-tab_action("tab_dev", "Dev Server Tab", { "dev", "--hold" }, { reuse = true, label = "Dev" })
+tab_action("tab_dev", "Dev", { "dev", "--hold" }, {
+	reuse = true,
+	label = "Dev",
+	precheck = { home .. "/.config/bin/dev", "--check" },
+})
 tab_action("tab_gh_dash", "GitHub Dashboard Tab", { "ghd" })
 
 local function split_action(name, title, command, direction, side)
@@ -204,18 +212,15 @@ rex.action({
 	run = function(ctx)
 		local root = git_root(pane_cwd(ctx))
 		if root == nil then
-			error("not in a git repository", 0)
+			fail(ctx, "Not in a git repository")
 		end
-		local r = check(
-			rex.exec(
-				{ sex_bin, "connect", "--background", "--print", "--", root },
-				{ env = { PATH = tool_path }, timeout = 10 }
-			)
-		)
+		local r = check(rex.exec({ sesh_bin, "connect", root }, {
+			env = { PATH = tool_path, REX_BLOCK = ctx.block_id or "rex", SESH_REX_CLIENT = ctx.client_id or "" },
+			timeout = 10,
+		}))
 		if not r.ok then
-			error(r.stderr, 0)
+			fail(ctx, r.stderr)
 		end
-		rex.client.queue("session.select", { session_id = (r.stdout:gsub("%s+$", "")) })
 	end,
 })
 
@@ -224,7 +229,7 @@ rex.action({
 	title = "Kill Session…",
 	category = "Sessions",
 	run = function(ctx)
-		local view = rex.session.view({})
+		local view = rex.session.view({ session_id = ctx.session_id })
 		local label = view and view.label or "this session"
 		local choice = rex.ui.pick({
 			title = "Kill " .. label .. "?",
@@ -237,17 +242,45 @@ rex.action({
 	end,
 })
 
-local sesh_bin = home .. "/go/bin/sesh"
-
 rex.action({
 	name = "sesh_pick",
 	title = "Sesh Picker",
 	category = "Sessions",
 	run = function(ctx)
 		check(rex.session.new_layer({
-			bounds = { 0.1, 0.1, 0.8, 0.8 },
+			bounds = { 0.1, 0.1, 0.4, 0.8 },
 			focus = true,
-			layout = terminal_block(pane_cwd(ctx), { "env", "SESH_REX_CLIENT=" .. (ctx.client_id or ""), sesh_bin, "picker" }),
+			layout = terminal_block(
+				pane_cwd(ctx),
+				{ "env", "SESH_REX_CLIENT=" .. (ctx.client_id or ""), sesh_bin, "picker" }
+			),
+		}))
+	end,
+})
+
+rex.action({
+	name = "sesh_worktree_pick",
+	title = "Sesh Worktree Picker",
+	category = "Sessions",
+	run = function(ctx)
+		local cwd = pane_cwd(ctx)
+		local r = rex.exec(
+			{ sesh_bin, "worktree", "list" },
+			{ cwd = cwd, env = { HOME = home, PATH = tool_path }, timeout = 10 }
+		)
+		if r == nil or not r.ok then
+			fail(ctx, r and r.stderr or "No worktrees detected")
+		end
+		check(rex.session.new_layer({
+			bounds = { 0, 0, 1, 1 },
+			focus = true,
+			layout = terminal_block(cwd, {
+				"env",
+				"SESH_REX_CLIENT=" .. (ctx.client_id or ""),
+				sesh_bin,
+				"worktree",
+				"picker",
+			}),
 		}))
 	end,
 })
@@ -257,15 +290,17 @@ rex.action({
 	title = "Sesh Open URLs",
 	category = "Sessions",
 	run = function(ctx)
-		local found = check(rex.exec(
-			{ sesh_bin, "url", "--list" },
-			{ env = { HOME = home, PATH = tool_path, REX_BLOCK = ctx.block_id or "rex" }, timeout = 10 }
-		))
+		local found = check(
+			rex.exec(
+				{ sesh_bin, "url", "--list" },
+				{ env = { HOME = home, PATH = tool_path, REX_BLOCK = ctx.block_id or "rex" }, timeout = 10 }
+			)
+		)
 		if not found.ok then
-			error(found.stderr, 0)
+			fail(ctx, found.stderr)
 		end
 		if found.stdout:match("^%s*$") then
-			error("No URLs in this pane", 0)
+			fail(ctx, "No URLs in this pane")
 		end
 		check(rex.session.new_layer({
 			bounds = { 0.25, 0.1, 0.5, 0.8 },
@@ -280,38 +315,50 @@ rex.action({
 	title = "Sesh Last Session",
 	category = "Sessions",
 	run = function(ctx)
-		local r = check(rex.exec(
-			{ sesh_bin, "last" },
-			{ env = { PATH = tool_path, REX_BLOCK = ctx.block_id or "rex", SESH_REX_CLIENT = ctx.client_id or "" }, timeout = 10 }
-		))
+		local r = check(rex.exec({ sesh_bin, "last" }, {
+			env = { PATH = tool_path, REX_BLOCK = ctx.block_id or "rex", SESH_REX_CLIENT = ctx.client_id or "" },
+			timeout = 10,
+		}))
 		if not r.ok then
-			error(r.stderr, 0)
+			fail(ctx, r.stderr)
 		end
 	end,
 })
 
 rex.action({
 	name = "agent_last_done",
-	title = "Go to Last Finished Agent",
+	title = "Go to Agent Needing Attention",
 	category = "Sessions",
 	run = function(ctx)
+		local rank = { blocked = 2, done = 1 }
 		local best
 		for _, s in ipairs(check(rex.call("session.list", {})).sessions or {}) do
 			rex.call("session.attach", { session_id = s.session_id })
 			local listed = rex.call("session.list_blocks", { session_id = s.session_id })
 			for _, b in ipairs(listed and listed.blocks or {}) do
 				if b.block_id ~= ctx.block_id and b.creator_name == terminal and b.window_id then
-					local st = rex.block.call(terminal, "program_status", { block_id = b.block_id, session_id = s.session_id })
+					local st =
+						rex.block.call(terminal, "program_status", { block_id = b.block_id, session_id = s.session_id })
 					for _, r in ipairs(st and st.records or {}) do
-						if r.state == "done" and (best == nil or r.updated_at > best.at) then
-							best = { at = r.updated_at, session_id = s.session_id, window_id = b.window_id, block_id = b.block_id }
+						local rk = rank[r.state]
+						if
+							rk
+							and (best == nil or rk > best.rank or (rk == best.rank and r.updated_at > best.at))
+						then
+							best = {
+								rank = rk,
+								at = r.updated_at,
+								session_id = s.session_id,
+								window_id = b.window_id,
+								block_id = b.block_id,
+							}
 						end
 					end
 				end
 			end
 		end
 		if best == nil then
-			error("No finished agents", 0)
+			fail(ctx, "No agents need attention")
 		end
 		rex.client.queue("session.select", { session_id = best.session_id, window_id = best.window_id })
 		rex.call("session.focus_block", { session_id = best.session_id, block_id = best.block_id })
@@ -323,12 +370,14 @@ rex.action({
 	title = "Paste Active Browser Tab URL",
 	category = "Panes",
 	run = function(ctx)
-		local r = check(rex.exec(
-			{ "osascript", "-e", 'tell application "Helium" to return URL of active tab of front window' },
-			{ timeout = 5 }
-		))
+		local r = check(
+			rex.exec(
+				{ "osascript", "-e", 'tell application "Helium" to return URL of active tab of front window' },
+				{ timeout = 5 }
+			)
+		)
 		if not r.ok then
-			error(r.stderr, 0)
+			fail(ctx, r.stderr)
 		end
 		rex.block.call(terminal, "write", { block_id = ctx.block_id, data = (r.stdout:gsub("%s+$", "")) })
 	end,
@@ -345,6 +394,7 @@ end
 -- rex.unbind("cmd+[KeyL]")
 
 rex.bind("cmd+k", "sesh_pick")
+rex.bind("shift+cmd+k", "sesh_worktree_pick")
 rex.bind("cmd+l", "sesh_last")
 rex.bind("cmd+o", "sesh_url")
 rex.bind("cmd+9", "root_session")
@@ -374,15 +424,16 @@ rex.bind("shift+cmd+y", "npm_script_split")
 rex.bind("cmd+j", "agent_last_done")
 rex.bind("cmd+h", "hud_layer")
 
-rex.bind("cmd+w", "pane.send_key", { key = "ctrl+q" })
+rex.bind("cmd+w", "pane.close")
 rex.bind("cmd+[", "pane.send_key", { key = "ctrl+o" })
 rex.bind("cmd+]", "pane.send_key", { key = "ctrl+i" })
-rex.bind("cmd+s", vim_keys("\27:w\r"))
+rex.bind("cmd+s", "client.sidebar.toggle")
 rex.bind("shift+cmd+r", vim_keys("\27:source %\r"))
 rex.bind("cmd+.", vim_keys(":Zen\r"))
 rex.bind("cmd+f", vim_keys(":Grep\r"))
 rex.bind("shift+cmd+f", vim_keys(":FindAndReplace\r"))
 rex.bind("shift+cmd+o", vim_keys(":GoToSymbol\r"))
+rex.bind("cmd+p", vim_keys(":GoToFile\r"))
 
 for key, action in pairs({
 	h = "pane.focus.left",
