@@ -113,6 +113,8 @@ abbr mnf "man fzf"
 abbr mnt "man tmux"
 abbr mnz "man zoxide"
 abbr mb "make build"
+abbr md "sesh mkdir"
+abbr mdk "sesh mkdir -k"
 abbr mt "make test"
 
 abbr nb "npm run build"

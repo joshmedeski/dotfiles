@@ -68,6 +68,16 @@ replace = "ob/"
 [rex]
 all_hosts = true
 
+# [[source]]
+# name = "rex-hosts"
+# mux = "rex"
+# list_command = "rex hosts --json | jq -r '.hosts[].host.label'"
+# connect_command = '''env SESH_REX_HOST={} sh -c '
+#   id=$(rex -S "$SESH_REX_HOST" new) || exit 1
+#   label=$(rex -S "$SESH_REX_HOST" session inspect "$id" --json | jq -er .label) || exit 1
+#   printf "%s@%s\n" "$label" "$SESH_REX_HOST"
+# ' '''
+
 [tui]
 show_icons = true
 show_windows = false
@@ -91,7 +101,7 @@ config = { icon = "⚙️" }
 
 # Read the active browser tab URL (macOS) for `sesh worktree connect --browser`.
 [browser]
-application = "Helium"
+application = "Ardia"
 # url_command = "URL of active tab of front window"  # optional; Safari uses "URL of current tab of front window"
 
 # Map each repo to its local checkout so `sesh worktree connect -b` can turn an open
@@ -134,7 +144,7 @@ name = "home assistant"
 icon = "🏡"
 path = "~/c/home-assistant"
 alias = "ha"
-startup_command = "hud --no-pages --page \"Home Assistant\" && exit"
+# startup_command = "hud --no-pages --page \"Home Assistant\" && exit"
 alias_auto_connect = true
 
 # default
@@ -319,7 +329,7 @@ name = "dotfiles"
 icon = "🏠"
 path = "~/c/dotfiles"
 alias = "df"
-alias_auto_connect = false
+alias_auto_connect = true
 
 [[session]]
 name = "my custom binaries"
@@ -413,4 +423,11 @@ name = "pst"
 icon = "🎙️"
 path = "~/c/pst"
 alias = "ps"
+alias_auto_connect = true
+
+[[session]]
+name = "SolidCraft"
+icon = "🧊"
+path = "~/c/solidcraft"
+alias = "slc"
 alias_auto_connect = true
