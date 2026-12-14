@@ -360,7 +360,7 @@ app_rules = [
   { app_id = "md.obsidian", workspace = "s", focus = true },
   { app_id = "com.microsoft.teams2", workspace = "m", focus = true },
   { app_id = "company.thebrowser.Browser", workspace = "w", focus = true },
-  { app_id = "net.imput.helium", workspace = "w", focus = true },
+  { app_id = "com.ardia.browser", workspace = "w", focus = true },
   { app_id = "com.officecommun.search", workspace = "w", focus = true },
   { app_id = "com.apple.dt.Xcode", workspace = "x", focus = true },
   { app_id = "com.apple.iphonesimulator", workspace = "x", focus = true },

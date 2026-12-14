@@ -17,7 +17,7 @@ local function split_action(name, title, command, direction, side)
 	})
 end
 
-split_action("claude_split", "Claude in Split", { "claude" }, "horizontal", "before")
+split_action("claude_split", "Claude in Split", { "fish", "-c", "claude" }, "horizontal", "before")
 split_action("editor_split", "Neovim in Split", { "nvim" }, "horizontal", "after")
 
 rex.action({
@@ -73,8 +73,12 @@ rex.action({
 	run = function(ctx)
 		local r = u.check(
 			rex.exec(
-				{ "osascript", "-e", 'tell application "Helium" to return URL of active tab of front window' },
-				{ timeout = 5 }
+				{
+					"sh",
+					"-c",
+					"ardia windows --json | jq -er '(map(select(.focused)) + .)[0].tabs[] | select(.active) | .url'",
+				},
+				{ env = { HOME = u.home, PATH = u.tool_path }, timeout = 5 }
 			)
 		)
 		if not r.ok then

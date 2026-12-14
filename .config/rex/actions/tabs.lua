@@ -65,6 +65,7 @@ local function tab_action(name, title, command, opts)
 end
 
 tab_action("tab_build", "Build in Background Tab", { "build" }, { background = true, label = "Build" })
+tab_action("tab_sesh_build", "Sesh Build in Background Tab", { "sesh", "build" }, { background = true, label = "Build" })
 tab_action("tab_dev", "Dev", { "dev", "--hold" }, {
 	reuse = true,
 	label = "Dev",

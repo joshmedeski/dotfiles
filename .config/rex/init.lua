@@ -22,6 +22,7 @@ bind_all({
 	["cmd+shift+`"] = "client.tab.previous",
 	["cmd+a"] = "claude_split",
 	["cmd+b"] = "tab_build",
+	["cmd+shift+b"] = "tab_sesh_build",
 	["cmd+d"] = "tab_dev",
 	["cmd+e"] = "editor_split",
 	["cmd+f"] = vim_keys(":Grep\r"),
