@@ -1,0 +1,46 @@
+#!/bin/bash
+#
+# nightly-cleanup — run poo and mole, then add a summary bullet to today's Obsidian daily note.
+#
+# Usage: nightly-cleanup [--apply]   (dry run unless --apply)
+
+set -u
+export PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
+
+LOGDIR="$HOME/.cache/nightly-cleanup"
+DAY=$(date +%F)
+NOTE="$HOME/c/second-brain/Days/$DAY.md"
+mkdir -p "$LOGDIR"
+find "$LOGDIR" -type f -mtime +30 -delete
+
+dry=--dry-run label="Nightly cleanup (dry run)" verb="would free"
+if [ "${1:-}" = --apply ]; then
+  dry= label="Nightly cleanup" verb=freed
+fi
+
+gb() { awk -v b="$1" 'BEGIN { printf "%.1f GB", b / 1e9 }'; }
+free_bytes() { df -k / | awk 'NR == 2 { print $4 * 1024 }'; }
+
+before=$(free_bytes)
+
+if poo clean --plan stale --yes --json $dry >"$LOGDIR/$DAY-poo.json" 2>"$LOGDIR/$DAY-poo.err"; then
+  poo="poo $verb $(gb "$(jq -r '.freed_bytes // 0' "$LOGDIR/$DAY-poo.json")") ($(jq -r '.cleaned // 0' "$LOGDIR/$DAY-poo.json") items)"
+else
+  poo="poo failed"
+fi
+
+if mo clean $dry </dev/null >"$LOGDIR/$DAY-mole.log" 2>&1; then
+  mole_size=$(sed -E $'s/\033\\[[0-9;]*[a-zA-Z]//g' "$LOGDIR/$DAY-mole.log" |
+    grep -Eo '(Potential space|Removed): [^·]+' | tail -1 | cut -d: -f2 | xargs)
+  mole="mole $verb ${mole_size:-nothing}"
+else
+  mole="mole failed"
+fi
+
+after=$(free_bytes)
+summary="$poo, $mole · $(gb "$after") free"
+[ -z "$dry" ] && summary+=" (reclaimed $(gb $((after - before))))"
+case "$poo$mole" in *failed*) summary+=" · logs in \`$LOGDIR\`" ;; esac
+
+[ -s "$NOTE" ] && [ -n "$(tail -c1 "$NOTE")" ] && echo >>"$NOTE"
+printf -- '- 🧹 %s: %s\n' "$label" "$summary" >>"$NOTE"
