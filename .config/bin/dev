@@ -13,10 +13,11 @@
 #   extra args   forwarded to the underlying script after `--`
 
 hold=false
-if [ "$1" = "--hold" ]; then
-	hold=true
-	shift
-fi
+check=false
+case "$1" in
+--hold) hold=true && shift ;;
+--check) check=true && shift ;;
+esac
 
 # Remaining argv, minus --hold: the script key, then anything to forward.
 ORIG=("$@")
@@ -70,6 +71,18 @@ hold_for_key() {
 trap 'hold_for_key $?' EXIT
 trap 'interrupted=true; exit 130' INT
 
+no_dev_script() {
+	echo "No dev script" >&2
+	exit 1
+}
+
+run() {
+	[ "$check" = true ] && exit 0
+	echo "$*"
+	"$@"
+	exit $?
+}
+
 # First, check if the jq command is available
 # AND there is a package.json file in the current directory
 if command -v jq &>/dev/null && [[ -f "package.json" ]]; then
@@ -80,46 +93,35 @@ if command -v jq &>/dev/null && [[ -f "package.json" ]]; then
 		-r \
 		--arg ds "$DEV_SCRIPT" \
 		'first(.scripts | keys[] | select(. | test("^\($ds)[^\"]*")))' \
-		package.json)"
-	# if this didn't match anything, fallback to dev
-	DEV_SCRIPT="${DEV_SCRIPT:-dev}"
+		package.json 2>/dev/null)"
+	[ -n "$DEV_SCRIPT" ] || no_dev_script
 fi
 
 if [ -f .fgvm-version ]; then
-	fgvm godot --attached
-	exit $?
+	run fgvm godot --attached
 fi
 
 if [ -f "d" ]; then
-	./d "${ORIG[@]}"
-	exit $?
+	run ./d "${ORIG[@]}"
 fi
 
 if [ -f package-lock.json ]; then
-	echo "npm run $DEV_SCRIPT" "${FORWARD[@]}"
-	npm run "$DEV_SCRIPT" "${FORWARD[@]}"
-	exit $?
+	run npm run "$DEV_SCRIPT" "${FORWARD[@]}"
 fi
 
 if [ -f yarn.lock ]; then
-	echo "yarn $DEV_SCRIPT" "${FORWARD[@]}"
-	yarn "$DEV_SCRIPT" "${FORWARD[@]}"
-	exit $?
+	run yarn "$DEV_SCRIPT" "${FORWARD[@]}"
 fi
 
 if [ -f pnpm-lock.yaml ]; then
-	echo "pnpm run $DEV_SCRIPT" "${FORWARD[@]}"
-	pnpm run "$DEV_SCRIPT" "${FORWARD[@]}"
-	exit $?
+	run pnpm run "$DEV_SCRIPT" "${FORWARD[@]}"
 fi
 
 if [ -f bun.lock ]; then
 	DIR=$(git rev-parse --git-common-dir)
 	# if the git common dir's parent dir has a bun.lock, use that
 	if [ -f "$DIR/../bun.lock" ]; then
-		echo "bun run $DEV_SCRIPT" "${FORWARD[@]}"
-		bun "$DEV_SCRIPT" "${FORWARD[@]}"
-		exit $?
+		run bun "$DEV_SCRIPT" "${FORWARD[@]}"
 	fi
 fi
 
@@ -128,8 +130,7 @@ BASE_NAME="$(basename "$(pwd)")"
 cd ..
 if [ -f pnpm-lock.yaml ]; then
 	cd "$BASE_NAME" || exit
-	pnpm run "$DEV_SCRIPT" "${FORWARD[@]}"
-	exit $?
+	run pnpm run "$DEV_SCRIPT" "${FORWARD[@]}"
 fi
 
 PARENT_BASE_NAME="$(basename "$(pwd)")"
@@ -138,10 +139,7 @@ cd ..
 if [ -f pnpm-lock.yaml ]; then
 	cd "$PARENT_BASE_NAME" || exit
 	cd "$BASE_NAME" || exit
-	pnpm run "$DEV_SCRIPT" "${FORWARD[@]}"
-	exit $?
+	run pnpm run "$DEV_SCRIPT" "${FORWARD[@]}"
 fi
 
-tmux display-message "No dev script found"
-echo "No dev script found" >&2
-exit 1
+no_dev_script
